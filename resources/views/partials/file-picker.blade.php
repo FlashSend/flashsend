@@ -19,7 +19,7 @@
             </span>
             <p class="mt-4 font-semibold text-white">{{ __('Trascina qui file o cartelle oppure') }} <span class="text-indigo-400 underline decoration-indigo-400/40 underline-offset-4">{{ __('sfoglia') }}</span></p>
             <p class="mt-1 text-xs text-slate-500">
-                {{ __('Più file in un solo link, fino a') }} <span x-text="formatBytes(cfg.maxSize)"></span> {{ __('in totale') }} ·
+                {{ __('Più file in un solo link, fino a') }} {{ $config['maxSizeLabel'] }} {{ __('in totale') }} ·
                 <button type="button" class="text-indigo-300 underline underline-offset-2 hover:text-white" @click.prevent.stop="openFolderPicker()">{{ __('scegli una cartella') }}</button>
             </p>
         </div>

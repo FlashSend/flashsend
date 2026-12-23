@@ -23,11 +23,15 @@ final class Size
         return number_format($bytes / (1024 ** $i), $i === 0 ? 0 : $decimals, $dec, $thousands).' '.$units[$i];
     }
 
-    /** Limite tondo, senza decimali inutili: "30 GB", "1,5 TB". */
+    /** Limite tondo, senza decimali inutili: "30 GB", "1,5 TB", "500 MB". */
     public static function label(int $bytes): string
     {
         $dec = app()->getLocale() === 'it' ? ',' : '.';
-        [$div, $unit] = $bytes >= 1024 ** 4 ? [1024 ** 4, 'TB'] : [1024 ** 3, 'GB'];
+        [$div, $unit] = match (true) {
+            $bytes >= 1024 ** 4 => [1024 ** 4, 'TB'],
+            $bytes >= 1024 ** 3 => [1024 ** 3, 'GB'],
+            default => [1024 ** 2, 'MB'],
+        };
 
         return rtrim(rtrim(number_format($bytes / $div, 1, $dec, ''), '0'), $dec).' '.$unit;
     }

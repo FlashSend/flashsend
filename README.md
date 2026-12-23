@@ -39,7 +39,7 @@ The [security page](https://flashsend.it/sicurezza) lists the SHA-256 of each sc
 
 ```bash
 sha256sum public/js/*.js public/js/vendor/*.js
-curl -s https://flashsend.it/js/filedrop-crypto.js | sha256sum
+curl -s "https://flashsend.it/js/filedrop-crypto.js?$(date +%s)" | sha256sum   # the date skips cached copies
 ```
 
 `admin.js` is used only by the admin area and is not on that page. This check covers the script files only. It does not cover the JavaScript written inside the pages (in `resources/views`), which runs the interface and, on some pages, reads or builds the link with the key and passes the key to those files. Nor does it cover the code running on the server, which nobody can verify from outside.

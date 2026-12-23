@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Transfer;
 use App\Services\SiteStats;
 use App\Services\StorageBrake;
+use App\Support\Size;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
@@ -63,6 +64,15 @@ class ViewsHardeningTest extends TestCase
         foreach (['/api/', '/t/', '/r/', '/ricevuta/'] as $path) {
             $this->assertContains('Disallow: '.$path, $lines);
         }
+    }
+
+    public function test_upload_pages_show_the_limit_without_useless_decimals(): void
+    {
+        config(['filedrop.max_size_bytes' => 30 * 1024 ** 3]);
+        $this->get('/')->assertOk()->assertSee('Fino a 30 GB, anche più file')->assertSee('fino a 30 GB in totale');
+        config(['filedrop.max_size_bytes' => (int) (1.5 * 1024 ** 3)]);
+        $this->withHeader('Accept-Language', 'en')->get('/')->assertOk()->assertSee('1.5 GB')->assertDontSee('30.0 GB');
+        $this->assertSame('500 MB', Size::label(500 * 1024 ** 2));
     }
 
     public function test_security_and_receipt_follow_the_configuration(): void

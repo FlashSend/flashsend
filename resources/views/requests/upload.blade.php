@@ -12,6 +12,7 @@
         'requestUuid' => $fileRequest->uuid,
         'encryptedMeta' => $fileRequest->encrypted_meta,
         'maxSize' => config('filedrop.max_size_bytes'),
+        'maxSizeLabel' => \App\Support\Size::label((int) config('filedrop.max_size_bytes')),
         // Quanto resta del limite di caricamenti, solo quando è poco (altrimenti null).
         'space' => app(\App\Services\TrafficCap::class)->lowSpace(),
         'brand' => config('filedrop.brand'),

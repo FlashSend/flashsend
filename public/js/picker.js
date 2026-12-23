@@ -41,7 +41,7 @@
             }
             const total = next.reduce((s, i) => s + i.file.size, 0);
             if (total > this.cfg.maxSize) {
-                this.error = t('I file superano il limite di :size in totale.', { size: this.formatBytes(this.cfg.maxSize) });
+                this.error = t('I file superano il limite di :size in totale.', { size: this.cfg.maxSizeLabel });
                 return;
             }
             if (list.length && total === 0) {

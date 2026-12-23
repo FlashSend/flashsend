@@ -16,6 +16,7 @@
     $brake = rescue(fn () => app(\App\Services\StorageBrake::class)->active(), false);
     $config = [
         'maxSize' => config('filedrop.max_size_bytes'),
+        'maxSizeLabel' => \App\Support\Size::label((int) config('filedrop.max_size_bytes')),
         // Quanto resta del limite di caricamenti, solo quando è poco (altrimenti null).
         'space' => app(\App\Services\TrafficCap::class)->lowSpace(),
         'brand' => config('filedrop.brand'),
@@ -58,7 +59,7 @@
         <div x-show="screen === 'select'" x-transition.opacity.duration.200ms>
             <div class="text-center">
                 <h1 class="text-balance text-3xl font-extrabold tracking-tight text-white sm:text-4xl">{{ __('Per i file che nessun altro deve leggere.') }}</h1>
-                <p class="mt-3 text-slate-400">{{ __('Vengono cifrati nel tuo browser prima di partire: nemmeno noi possiamo aprirli.') }} {{ __('Fino a') }} <span x-text="formatBytes(cfg.maxSize)"></span>, {{ __('anche più file e cartelle insieme.') }}</p>
+                <p class="mt-3 text-slate-400">{{ __('Vengono cifrati nel tuo browser prima di partire: nemmeno noi possiamo aprirli.') }} {{ __('Fino a') }} {{ $config['maxSizeLabel'] }}, {{ __('anche più file e cartelle insieme.') }}</p>
                 {{-- I tre motivi per scegliere FlashSend: righe su telefono, colonne da sm in su --}}
                 <ul data-reasons class="mx-auto mt-6 grid max-w-xs gap-2 text-left text-sm sm:max-w-none sm:grid-cols-3 sm:gap-3 sm:text-center">
                     @foreach ([
