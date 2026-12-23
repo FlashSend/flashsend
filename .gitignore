@@ -1,0 +1,41 @@
+# Segreti e dati: mai nel repository
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.sql
+*.log
+*.pem
+*.key
+/auth.json
+/storage/*.key
+/storage/pail
+_backup*/
+_*_tmp/
+_in/
+_tmp*/
+/vps/
+*.tgz
+*.zip
+
+# Dipendenze e file generati
+/vendor
+/node_modules
+/public/hot
+/public/storage
+/public/build
+tailwindcss
+tailwindcss.exe
+.phpunit.result.cache
+/.phpunit.cache
+
+# Editor e sistema
+.DS_Store
+Thumbs.db
+/.fleet
+/.idea
+/.nova
+/.vscode
+/.zed
+.phpactor.json

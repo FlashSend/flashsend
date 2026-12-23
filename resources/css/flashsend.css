@@ -1,0 +1,20 @@
+/*
+ * FlashSend — sorgente del CSS statico (public/css/app.css), senza Node e senza Vite.
+ * Rigenera dopo aver cambiato classi nelle viste, con la Tailwind Standalone CLI:
+ *   Windows:  tailwindcss.exe -i resources/css/flashsend.css -o public/css/app.css --minify
+ *   Linux:    ./tailwindcss -i resources/css/flashsend.css -o public/css/app.css --minify
+ * (vedi docs/FILEDROP.md, sezione "CSS statico").
+ */
+@import "tailwindcss" source(none);
+
+@source "../views";
+@source "../../public/js";
+
+@theme {
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --color-ink-950: #0B0F19;   /* sfondo pagina */
+    --color-ink-900: #0F172A;   /* card */
+    --color-ink-800: #172033;   /* input */
+    --color-brand-cyan: #06B6D4;
+    --color-brand-violet: #8B5CF6;
+}
