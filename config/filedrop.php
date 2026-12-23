@@ -18,8 +18,8 @@ return [
     // Disco Flysystem su cui vivono i file (vedi config/filesystems.php).
     'disk' => env('FILEDROP_DISK', 'r2'),
 
-    // Dimensione massima di un file (in chiaro), default 30 GB.
-    'max_size_bytes' => (int) env('FILEDROP_MAX_SIZE_BYTES', 32212254400),
+    // Dimensione massima di un file (in chiaro), default 30 GB esatti (30 × 1024³).
+    'max_size_bytes' => (int) env('FILEDROP_MAX_SIZE_BYTES', 32212254720),
 
     // Dimensione di un chunk in chiaro, default 50 MiB. Ogni chunk diventa una parte
     // del multipart upload. R2 vuole parti da almeno 5 MiB (tranne l'ultima),
@@ -68,6 +68,10 @@ return [
     // Ore di attesa dopo l'ultimo download consentito prima di eliminare l'oggetto da R2:
     // un download da 30 GB su una connessione lenta può durare a lungo.
     'self_destruct_grace_hours' => (int) env('FILEDROP_SELF_DESTRUCT_GRACE_HOURS', 6),
+
+    // Ore dall'inizio di un download entro cui si può riprendere dopo una pausa o una rete caduta (App\Services\DownloadTicket).
+    // Mai oltre la scadenza del link; con un limite di download vale anche self_destruct_grace_hours.
+    'download_resume_hours' => (int) env('FILEDROP_DOWNLOAD_RESUME_HOURS', 24),
 
     // Sotto questa dimensione il destinatario può vedere l'anteprima (il file viene
     // decifrato in RAM). Sopra si scarica soltanto, in streaming: decifrare file enormi in

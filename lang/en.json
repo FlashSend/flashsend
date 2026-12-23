@@ -364,6 +364,7 @@
     "Pausa": "Pause",
     "Per sicurezza il browser non può riaprire da solo i tuoi file: scegli di nuovo lo stesso e si continua da dove eri arrivato.": "For security, the browser cannot reopen your files by itself: choose the same one again and the upload continues where it stopped.",
     "Puoi mettere in pausa quando vuoi. Se chiudi la pagina, entro :n ore dall'inizio puoi riprendere da questo browser scegliendo di nuovo lo stesso file.": "You can pause whenever you like. If you close the page, you can resume from this browser within :n hours of starting by choosing the same file again.",
+    "Puoi riprendere entro :n ore dall'inizio.": "You can resume within :n hours of starting.",
     "Quando riprendi si continua da qui. Lascia aperta questa pagina: se la chiudi dovrai ricominciare.": "When you resume, it continues from here. Keep this page open: if you close it you will have to start over.",
     "Quando riprendi si continua da qui. Lascia aperta questa pagina: se la chiudi il download riparte da capo.": "When you resume, it continues from here. Keep this page open: if you close it the download starts over.",
     "Questo invio non si può più riprendere: è scaduto o è stato annullato.": "This upload can no longer be resumed: it expired or was cancelled.",

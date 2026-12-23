@@ -64,7 +64,7 @@
             if (document.hidden || live.contains(document.activeElement) || document.querySelector('dialog[open]')) return;
             fetch(live.dataset.live, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
                 .then(function (response) {
-                    if (response.redirected) return location.reload(); // sessione scaduta
+                    if (response.status === 401 || response.redirected) return location.reload(); // sessione scaduta: porta al login
                     return response.ok ? response.text().then(function (html) { live.innerHTML = html; }) : null;
                 })
                 .catch(function () { /* si riprova al giro dopo */ });

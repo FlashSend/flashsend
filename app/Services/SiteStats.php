@@ -7,6 +7,8 @@ use App\Models\BlockedUploader;
 use App\Models\Feedback;
 use App\Models\FileRequest;
 use App\Models\Transfer;
+use App\Support\ConditionalTotals;
+use App\Support\Size;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -68,14 +70,16 @@ class SiteStats
     {
         $tz = self::timezone();
         $today = now($tz)->startOfDay();
-        $series = [];
+        $keys = [];
 
         for ($i = $days - 1; $i >= 0; $i--) {
             $day = $today->copy()->subDays($i)->format('Y-m-d');
-            $keys = array_map(fn ($m) => self::key($day, $m), self::METRICS);
-            $values = Cache::many($keys);
-            $series[$day] = array_combine(self::METRICS, array_map(fn ($k) => (int) ($values[$k] ?? 0), $keys));
+            $keys[$day] = array_map(fn ($m) => self::key($day, $m), self::METRICS);
         }
+
+        // Una sola lettura per tutti i giorni (con la cache nel database è una query).
+        $values = Cache::many(array_merge(...array_values($keys)));
+        $series = array_map(fn (array $dayKeys) => array_combine(self::METRICS, array_map(fn ($k) => (int) ($values[$k] ?? 0), $dayKeys)), $keys);
 
         $from = $today->copy()->subDays($days - 1)->utc();
         Transfer::query()
@@ -130,9 +134,8 @@ class SiteStats
     {
         $now = now();
 
-        $active = Transfer::query()->where('status', Transfer::STATUS_READY)->whereNull('disabled_at')->where('expires_at', '>', $now);
-        $storedBytes = app(StorageBrake::class)->storedBytes();
-        $uploadingBytes = (int) Transfer::query()->where('status', Transfer::STATUS_UPLOADING)->sum('size_bytes');
+        $brake = app(StorageBrake::class);
+        $storedBytes = $brake->storedBytes();
 
         $todayStart = now(self::timezone())->startOfDay()->utc();
         $weekStart = now(self::timezone())->startOfDay()->subDays(6)->utc();
@@ -143,30 +146,23 @@ class SiteStats
             '1 – 10 GB' => [1024 ** 3, 10 * 1024 ** 3],
             '> 10 GB' => [10 * 1024 ** 3, PHP_INT_MAX],
         ];
-        $sizes = [];
-        foreach ($sizeBuckets as $label => [$min, $max]) {
-            $sizes[$label] = (clone $active)->where('size_bytes', '>=', $min)->where('size_bytes', '<', $max)->count();
-        }
-
-        $activeCount = (clone $active)->count();
+        $t = $this->transferTotals($now, $sizeBuckets);
 
         return [
-            'active' => $activeCount,
-            'active_protected' => (clone $active)->whereNotNull('password_hash')->count(),
-            'active_download_limited' => (clone $active)->whereNotNull('max_downloads')->count(),
-            'active_downloads' => (int) (clone $active)->sum('download_count'),
-            'active_downloaded' => (clone $active)->whereNotNull('first_downloaded_at')->count(),
-            'active_from_requests' => (clone $active)->whereNotNull('request_uuid')->count(),
-            'active_by_days' => collect(config('filedrop.expiry_days'))->mapWithKeys(fn (int $d) => [
-                $d => (clone $active)->where('object_key', 'like', config('filedrop.key_prefix')."/{$d}d/%")->count(),
-            ])->all(),
-            'storage_brake' => app(StorageBrake::class)->active(),
-            'uploading' => Transfer::query()->where('status', Transfer::STATUS_UPLOADING)->count(),
-            'expired_waiting' => Transfer::query()->where('expires_at', '<=', $now)->count(),
-            'disabled' => Transfer::query()->whereNotNull('disabled_at')->count(),
-            'sizes' => $sizes,
+            'active' => $t['active'],
+            'active_protected' => $t['active_protected'],
+            'active_download_limited' => $t['active_download_limited'],
+            'active_downloads' => $t['active_downloads'],
+            'active_downloaded' => $t['active_downloaded'],
+            'active_from_requests' => $t['active_from_requests'],
+            'active_by_days' => collect(config('filedrop.expiry_days'))->mapWithKeys(fn (int $d) => [$d => $t['days_'.$d]])->all(),
+            'storage_brake' => $brake->active(storedBytes: $storedBytes),
+            'uploading' => $t['uploading'],
+            'expired_waiting' => $t['expired_waiting'],
+            'disabled' => $t['disabled'],
+            'sizes' => array_combine(array_keys($sizeBuckets), array_map(fn (int $i) => $t['size_'.$i], array_keys(array_values($sizeBuckets)))),
             'stored_bytes' => $storedBytes,
-            'uploading_bytes' => $uploadingBytes,
+            'uploading_bytes' => $t['uploading_bytes'],
             'uploaders_today' => Transfer::query()->where('created_at', '>=', $todayStart)->whereNotNull('uploader_ip_hash')->distinct()->count('uploader_ip_hash'),
             'uploaders_week' => Transfer::query()->where('created_at', '>=', $weekStart)->whereNotNull('uploader_ip_hash')->distinct()->count('uploader_ip_hash'),
             'blocked_uploaders' => BlockedUploader::active()->count(),
@@ -178,6 +174,41 @@ class SiteStats
             'traffic' => app(TrafficCap::class)->status(),
             'feedback_new' => Feedback::query()->whereNull('handled_at')->count(),
         ];
+    }
+
+    /**
+     * Conteggi sulla tabella transfers in una sola query: SUM(CASE …) vale per SQLite, MySQL e PostgreSQL.
+     *
+     * @param  array<string, array{0:int, 1:int}>  $sizeBuckets  etichetta => [minimo, massimo escluso]
+     * @return array<string, int>
+     */
+    private function transferTotals(Carbon $now, array $sizeBuckets): array
+    {
+        $active = ['status = ? AND disabled_at IS NULL AND expires_at > ?', [Transfer::STATUS_READY, $now]];
+        $activeAnd = fn (string $sql, array $bindings = []) => [$active[0].' AND '.$sql, [...$active[1], ...$bindings]];
+        $uploading = ['status = ?', [Transfer::STATUS_UPLOADING]];
+
+        // nome => [condizione, valori, colonna da sommare (1 = conta le righe)]
+        $totals = [
+            'active' => $active,
+            'active_protected' => $activeAnd('password_hash IS NOT NULL'),
+            'active_download_limited' => $activeAnd('max_downloads IS NOT NULL'),
+            'active_downloads' => [...$active, 'download_count'],
+            'active_downloaded' => $activeAnd('first_downloaded_at IS NOT NULL'),
+            'active_from_requests' => $activeAnd('request_uuid IS NOT NULL'),
+            'uploading' => $uploading,
+            'uploading_bytes' => [...$uploading, 'size_bytes'],
+            'expired_waiting' => ['expires_at <= ?', [$now]],
+            'disabled' => ['disabled_at IS NOT NULL', []],
+        ];
+        foreach (array_values($sizeBuckets) as $i => $range) {
+            $totals['size_'.$i] = $activeAnd('size_bytes >= ? AND size_bytes < ?', $range);
+        }
+        foreach (config('filedrop.expiry_days') as $d) {
+            $totals['days_'.$d] = $activeAnd('object_key LIKE ?', [config('filedrop.key_prefix')."/{$d}d/%"]);
+        }
+
+        return ConditionalTotals::of(Transfer::query(), $totals);
     }
 
     /**
@@ -237,14 +268,10 @@ class SiteStats
         ];
     }
 
-    /** Formato italiano senza intl (come Transfer::humanSize). */
+    /** Formato italiano, come tutta l'area admin. */
     public static function bytes(int|float $bytes, int $decimals = 1): string
     {
-        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
-        $bytes = max(0, $bytes);
-        $i = $bytes > 0 ? min(count($units) - 1, (int) floor(log($bytes, 1024))) : 0;
-
-        return number_format($bytes / (1024 ** $i), $i === 0 ? 0 : $decimals, ',', '.').' '.$units[$i];
+        return Size::human($bytes, $decimals, 'it');
     }
 
     public static function money(float $usd): string

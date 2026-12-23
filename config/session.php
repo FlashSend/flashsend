@@ -169,7 +169,9 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // Senza SESSION_SECURE_COOKIE nel .env: solo HTTPS se il sito è in HTTPS, altrimenti decide Laravel richiesta
+    // per richiesta (null), così in locale su http://localhost la sessione continua a funzionare.
+    'secure' => env('SESSION_SECURE_COOKIE') ?? (str_starts_with(strtolower((string) env('APP_URL')), 'https://') ? true : null),
 
     /*
     |--------------------------------------------------------------------------

@@ -65,7 +65,8 @@ class TwoFactorController extends Controller
         abort_if(trim((string) config('admin.totp_secret')) !== '' || ! TwoFactor::enabled(), 404);
         $this->throttle($request);
 
-        if ($this->twoFactor->verify($request->input('code')) === null) {
+        // Solo il codice dell'app: con uno di recupero, chi ne trova uno potrebbe farsene otto nuovi.
+        if (! Totp::verify(TwoFactor::secret(), $request->input('code'))) {
             throw ValidationException::withMessages(['code' => 'Codice non valido o già usato: aspetta il prossimo.']);
         }
 

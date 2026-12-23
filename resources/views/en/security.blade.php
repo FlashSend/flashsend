@@ -155,7 +155,7 @@
             <li><strong class="text-white">No public address</strong> for files in storage: R2 public access (<code>r2.dev</code>) is disabled
                 and encrypted files can only be downloaded through signed links valid for {{ (int) config('filedrop.download_url_ttl_minutes') }} minutes, issued after checking
                 expiry, password and download limit.</li>
-            <li><strong class="text-white">Pause and resume</strong>: whoever pauses a download holds an encrypted permit, valid for that file only, to continue without entering the password again
+            <li><strong class="text-white">Pause and resume</strong>: whoever pauses a download holds an encrypted permit, valid for that file only and for {{ (int) config('filedrop.download_resume_hours') }} hours at most, to continue without entering the password again
                 and without counting another download. To resume an upload after closing the page, the transfer's key and code stay in your browser until it is finished,
                 for {{ (int) config('filedrop.pending_ttl_hours') }} hours at most; the key never reaches us. On a shared computer, use a private window.</li>
             <li><strong class="text-white">Executable file warning</strong>: if a transfer contains programs or scripts (.exe, .msi, .bat, .apk, .js…),

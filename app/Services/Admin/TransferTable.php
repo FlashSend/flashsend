@@ -4,6 +4,7 @@ namespace App\Services\Admin;
 
 use App\Models\AbuseReport;
 use App\Models\Transfer;
+use App\Support\ConditionalTotals;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -42,28 +43,47 @@ class TransferTable
     /** @return array<string, int> quanti link per filtro */
     public function counts(): array
     {
+        $totals = ConditionalTotals::of(Transfer::query(), self::conditions());
+
         $counts = [];
         foreach (array_keys(self::FILTERS) as $filter) {
-            $counts[$filter] = $filter === 'cancellati' ? DB::table('deleted_transfers')->count() : $this->filtered($filter)->count();
+            $counts[$filter] = match ($filter) {
+                'cancellati' => DB::table('deleted_transfers')->count(),
+                'segnalati' => $this->filtered($filter)->count(),
+                default => $totals[$filter],
+            };
         }
 
         return $counts;
     }
 
+    /**
+     * Condizione di ogni filtro sulla tabella transfers, la stessa per l'elenco e per i contatori.
+     *
+     * @return array<string, array{0:string, 1:array<int, mixed>}>
+     */
+    private static function conditions(): array
+    {
+        $now = now();
+
+        return [
+            'tutti' => ['1 = 1', []],
+            'attivi' => ['status = ? AND disabled_at IS NULL AND expires_at > ? AND (max_downloads IS NULL OR download_count < max_downloads)', [Transfer::STATUS_READY, $now]],
+            'scaduti' => ['held_at IS NULL AND expires_at <= ?', [$now]],
+            'password' => ['password_hash IS NOT NULL', []],
+            'disattivati' => ['disabled_at IS NOT NULL AND held_at IS NULL', []],
+            'quarantena' => ['held_at IS NOT NULL', []],
+            'in-corso' => ['status <> ?', [Transfer::STATUS_READY]],
+        ];
+    }
+
     private function filtered(string $filter): Builder
     {
-        $q = Transfer::query();
+        if ($filter === 'segnalati') {
+            return Transfer::query()->whereHas('reports');
+        }
+        [$sql, $bindings] = self::conditions()[$filter] ?? self::conditions()['tutti'];
 
-        return match ($filter) {
-            'attivi' => $q->where('status', Transfer::STATUS_READY)->whereNull('disabled_at')->where('expires_at', '>', now())
-                ->where(fn ($q) => $q->whereNull('max_downloads')->orWhereColumn('download_count', '<', 'max_downloads')),
-            'scaduti' => $q->whereNull('held_at')->where('expires_at', '<=', now()),
-            'password' => $q->whereNotNull('password_hash'),
-            'segnalati' => $q->whereHas('reports'),
-            'disattivati' => $q->whereNotNull('disabled_at')->whereNull('held_at'),
-            'quarantena' => $q->whereNotNull('held_at'),
-            'in-corso' => $q->where('status', '!=', Transfer::STATUS_READY),
-            default => $q,
-        };
+        return Transfer::query()->whereRaw("({$sql})", $bindings);
     }
 }

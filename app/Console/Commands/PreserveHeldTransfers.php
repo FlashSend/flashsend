@@ -48,6 +48,16 @@ class PreserveHeldTransfers extends Command
                     continue;
                 }
 
+                // Già in quarantena: dopo un "Falso positivo" il file resta lì, e poi il link è stato conservato di nuovo.
+                // Niente copia su sé stesso e niente eliminazione dell'originale, che è questo stesso file.
+                if ($transfer->object_key === $key) {
+                    Transfer::whereKey($transfer->uuid)->whereNotNull('held_at')
+                        ->update(['held_object_key' => $key, 'held_error' => null]);
+                    $this->info("{$transfer->uuid}: già in {$key}.");
+
+                    continue;
+                }
+
                 $r2->copy($transfer->object_key, $key, $size);
 
                 if ($r2->size($key) !== $size) {

@@ -2,10 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Http\Controllers\TransferController;
 use App\Models\Transfer;
 use App\Services\R2Multipart;
 use App\Services\SecurityLog;
+use App\Services\UploadLifecycle;
 use App\Services\UploadQuota;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -28,7 +28,7 @@ class ReleaseStaleUploads extends Command
 
     protected $description = 'Restituisce la quota non usata degli upload fermi e annulla quelli mai iniziati';
 
-    public function handle(R2Multipart $r2, UploadQuota $quota, SecurityLog $log): int
+    public function handle(R2Multipart $r2, UploadQuota $quota, UploadLifecycle $uploads, SecurityLog $log): int
     {
         $minutes = max(5, (int) config('filedrop.stale_upload_minutes', 30));
         $now = now()->getTimestamp();
@@ -39,7 +39,7 @@ class ReleaseStaleUploads extends Command
             ->where('status', Transfer::STATUS_UPLOADING)
             ->whereNotNull('r2_upload_id')
             ->where('created_at', '<', now()->subMinutes($minutes))
-            ->chunkById(100, function ($transfers) use ($r2, $quota, $log, $minutes, $now, &$cancelled, &$parked) {
+            ->chunkById(100, function ($transfers) use ($r2, $quota, $uploads, $log, $minutes, $now, &$cancelled, &$parked) {
                 foreach ($transfers as $transfer) {
                     if ($quota->isParked($transfer->uuid)) {
                         continue; // quota già restituita, aspetta che l'utente riprenda
@@ -88,8 +88,11 @@ class ReleaseStaleUploads extends Command
                         continue;
                     }
 
-                    $released = TransferController::cancelUpload($transfer, $r2, $quota);
+                    $released = $uploads->cancel($transfer);
                     Cache::forget($key);
+                    if ($released === null) {
+                        continue; // completato proprio adesso
+                    }
                     $log->record('upload_stalled', null, $transfer->uuid);
                     $this->line("  {$transfer->uuid}: annullato, ".number_format($released).' byte di quota restituiti');
                     $cancelled++;

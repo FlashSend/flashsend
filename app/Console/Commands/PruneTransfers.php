@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Transfer;
-use App\Services\R2Multipart;
+use App\Services\UploadLifecycle;
 use Illuminate\Console\Command;
 
 /**
@@ -24,12 +24,12 @@ class PruneTransfers extends Command
 
     protected $description = 'Elimina i transfer scaduti e annulla gli upload multipart abbandonati';
 
-    public function handle(R2Multipart $r2, \App\Services\UploadQuota $quota): int
+    public function handle(UploadLifecycle $uploads, \App\Services\UploadQuota $quota): int
     {
         $dryRun = (bool) $this->option('dry-run');
         $stats = ['records' => 0, 'aborted' => 0, 'objects' => 0];
 
-        Transfer::query()->prunable()->chunkById(200, function ($transfers) use ($r2, $quota, $dryRun, &$stats) {
+        Transfer::query()->prunable()->chunkById(200, function ($transfers) use ($uploads, $dryRun, &$stats) {
             foreach ($transfers as $transfer) {
                 if ($dryRun) {
                     $this->line(sprintf('  [dry-run] %s  %s', $transfer->uuid, $transfer->status));
@@ -40,7 +40,9 @@ class PruneTransfers extends Command
 
                 if ($transfer->status === Transfer::STATUS_UPLOADING && $transfer->r2_upload_id) {
                     // Abort su R2 + quota non usata restituita + record eliminato.
-                    \App\Http\Controllers\TransferController::cancelUpload($transfer, $r2, $quota);
+                    if ($uploads->cancel($transfer) === null) {
+                        continue; // completato proprio adesso
+                    }
                     $stats['aborted']++;
                     $stats['records']++;
 

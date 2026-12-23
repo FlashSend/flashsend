@@ -29,8 +29,11 @@ class StorageBrake
             ->value('b');
     }
 
-    /** Il freno è attivo? $adding: byte del file che si vuole caricare. Contano anche gli upload in corso. */
-    public function active(int $adding = 0): bool
+    /**
+     * Il freno è attivo? $adding: byte del file che si vuole caricare. Contano anche gli upload in corso.
+     * $storedBytes: storedBytes(), se chi chiama lo ha già calcolato.
+     */
+    public function active(int $adding = 0, ?int $storedBytes = null): bool
     {
         if (self::limit() === 0) {
             return false;
@@ -38,7 +41,7 @@ class StorageBrake
 
         $uploading = (int) Transfer::query()->where('status', Transfer::STATUS_UPLOADING)->sum('size_bytes');
 
-        return $this->storedBytes() + $uploading + $adding > self::limit();
+        return ($storedBytes ?? $this->storedBytes()) + $uploading + $adding > self::limit();
     }
 
     /** @return list<int> scadenze sempre disponibili */

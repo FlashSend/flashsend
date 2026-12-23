@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AbuseReport;
 use App\Models\Transfer;
+use App\Support\ClientIp;
+use App\Support\LinkKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,6 +33,55 @@ class AbuseGuard
         if (app(BanList::class)->isBanned($ip)) {
             abort(Response::HTTP_FORBIDDEN, __('Il caricamento di file da questa connessione è stato bloccato per violazione dei Termini di servizio.'));
         }
+    }
+
+    /**
+     * Registra una segnalazione. Dopo filedrop.auto_disable_after_reports segnalazioni gravi da connessioni
+     * diverse il link si disattiva da solo e il file va in quarantena.
+     *
+     * @return bool false se da questa connessione il link era già stato segnalato (non cambia nulla)
+     */
+    public function report(Transfer $transfer, string $reason, ?string $details, ?string $email, ?string $ip): bool
+    {
+        // Una segnalazione per "connessione": IPv4 /24, IPv6 /48 (App\Support\ClientIp).
+        $report = AbuseReport::firstOrCreate(
+            ['transfer_uuid' => $transfer->uuid, 'reporter_ip_hash' => self::hashIp(ClientIp::reportBucket($ip))],
+            ['reason' => $reason, 'details' => LinkKey::strip($details), 'reporter_email' => $email],
+        );
+        if (! $report->wasRecentlyCreated) {
+            return false;
+        }
+
+        $context = ['report' => $report->id, 'transfer' => $transfer->uuid, 'reason' => $report->reason];
+        Log::warning('Nuova segnalazione di abuso', $context);
+        if (in_array($reason, (array) config('filedrop.hold_min_days_reasons'), true)) {
+            // Riga a parte, facile da sorvegliare: il file va messo in quarantena prima che R2 lo cancelli alla scadenza
+            // (vedi il limite in Transfer::scopePrunable).
+            Log::critical('SEGNALAZIONE CSAM da esaminare prima della scadenza del link', $context + ['expires_at' => $transfer->expires_at->toIso8601String()]);
+        }
+
+        // Si disattiva da solo solo per i motivi gravi (abusi su minori, malware, phishing):
+        // per gli altri decide il gestore dall'area admin, così 3 segnalazioni di comodo
+        // non bastano a far sparire il file di qualcun altro.
+        $threshold = (int) config('filedrop.auto_disable_after_reports');
+        $count = AbuseReport::where('transfer_uuid', $transfer->uuid)
+            ->where('status', AbuseReport::STATUS_OPEN)
+            ->whereIn('reason', (array) config('filedrop.auto_disable_reasons', []))
+            ->count();
+
+        if ($threshold > 0 && $count >= $threshold && ! $transfer->isDisabled()) {
+            // Il file resta su R2 (si può riattivare se le segnalazioni sono infondate) ma è già
+            // inaccessibile: si scarica solo con un URL firmato che il server ora rifiuta (410),
+            // il bucket non è pubblico e gli URL già emessi scadono entro download_url_ttl_minutes.
+            $this->disable($transfer, "Disattivato in automatico dopo {$count} segnalazioni", deleteObject: false);
+            app(SecurityLog::class)->record('auto_disabled', $ip, $transfer->uuid, 410);
+            // Qualunque sia il motivo, il file cifrato si conserva prima che R2 lo cancelli alla scadenza.
+            $this->hold($transfer, $transfer->disabled_reason);
+            app(SecurityLog::class)->record('auto_hold', null, $transfer->uuid);
+            Log::warning('Transfer disattivato in automatico', ['transfer' => $transfer->uuid, 'reports' => $count]);
+        }
+
+        return true;
     }
 
     /**

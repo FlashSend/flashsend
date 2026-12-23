@@ -87,18 +87,26 @@ class SecurityLog
             ->delete();
     }
 
-    /** 198.51.100.7 → 198.51.x.x · 2a01:4f8:1:2::5 → 2a01:4f8:x:x:… */
+    /** 198.51.100.7 → 198.51.x.x · 2a01:4f8:1:2::5 → 2a01:4f8:x:x:… · ::1 → 0:0:x:x:… */
     public static function mask(string $ip): string
     {
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-            $p = explode('.', $ip);
-
-            return "{$p[0]}.{$p[1]}.x.x";
+        $packed = @inet_pton(explode('/', $ip, 2)[0]); // anche una rete, es. 203.0.113.0/24 (ban)
+        if ($packed === false) {
+            return $ip === '' ? '' : '…'; // non è un indirizzo: meglio non mostrarlo
         }
 
-        $p = explode(':', $ip);
+        // IPv4 scritto come IPv6 (::ffff:198.51.100.7): si maschera come IPv4.
+        if (strlen($packed) === 16 && str_starts_with($packed, str_repeat("\0", 10)."\xff\xff")) {
+            $packed = substr($packed, 12);
+        }
+        if (strlen($packed) === 4) {
+            return ord($packed[0]).'.'.ord($packed[1]).'.x.x';
+        }
 
-        return implode(':', array_slice($p, 0, 2)).':x:x:…';
+        // I primi due gruppi veri, anche quando l'indirizzo è abbreviato con "::".
+        [, $first, $second] = unpack('n2', $packed);
+
+        return dechex($first).':'.dechex($second).':x:x:…';
     }
 
     /** Crea la tabella se manca (così non serve lanciare migrate sul PC). */

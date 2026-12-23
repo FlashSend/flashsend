@@ -27,7 +27,7 @@
         'brand' => config('filedrop.brand'),
         'humanSize' => $transfer->humanSize(),
         'limited' => $transfer->max_downloads !== null,
-        'resumeHours' => (int) config('filedrop.self_destruct_grace_hours'),
+        'resumeHours' => \App\Services\DownloadTicket::hours($transfer),
     ];
     $canReport = ! $transfer->isDisabled();
     $reportCfg = [
@@ -552,7 +552,7 @@
                     },
                     stoppedNote() {
                         const note = t('Quando riprendi si continua da qui. Lascia aperta questa pagina: se la chiudi il download riparte da capo.');
-                        return this.cfg.limited ? note + ' ' + t('Questo link ha un limite di download: ricominciare ne consuma un altro. Hai :n ore per riprendere.', { n: this.cfg.resumeHours }) : note;
+                        return this.cfg.limited ? note + ' ' + t('Questo link ha un limite di download: ricominciare ne consuma un altro. Hai :n ore per riprendere.', { n: this.cfg.resumeHours }) : note + ' ' + t('Puoi riprendere entro :n ore dall\'inizio.', { n: this.cfg.resumeHours });
                     },
                     speedLabel() {
                         return this.speed ? I.number(this.speed / 1048576, 1) + ' MB/s' : '—';

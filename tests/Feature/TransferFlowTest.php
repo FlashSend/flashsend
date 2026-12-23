@@ -110,7 +110,7 @@ class TransferFlowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['filedrop.chunk_size_bytes' => 5 * 1024 * 1024, 'filedrop.max_size_bytes' => 32212254400]);
+        config(['filedrop.chunk_size_bytes' => 5 * 1024 * 1024, 'filedrop.max_size_bytes' => 32212254720]);
         $this->r2 = new FakeR2Multipart;
         $this->app->instance(R2Multipart::class, $this->r2);
     }
@@ -210,12 +210,12 @@ class TransferFlowTest extends TestCase
 
     public function test_validation_limits(): void
     {
-        $this->postJson('/api/transfers/multipart/init', ['size_bytes' => 32212254401, 'encrypted_meta' => 'x'])->assertUnprocessable();
+        $this->postJson('/api/transfers/multipart/init', ['size_bytes' => 32212254721, 'encrypted_meta' => 'x'])->assertUnprocessable();
         $this->postJson('/api/transfers/multipart/init', ['size_bytes' => 10, 'encrypted_meta' => 'not base64!'])->assertUnprocessable();
         $this->postJson('/api/transfers/multipart/init', ['size_bytes' => 10, 'encrypted_meta' => 'x', 'expiry_days' => 31])->assertUnprocessable();
         // 30 GB con chunk da 50 MB = 615 parti: ammesso.
         config(['filedrop.chunk_size_bytes' => 52428800]);
-        $this->init(['size_bytes' => 32212254400]);
+        $this->init(['size_bytes' => 32212254720]);
         $this->assertSame(615, Transfer::first()->parts_count);
     }
 

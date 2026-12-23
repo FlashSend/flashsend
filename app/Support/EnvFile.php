@@ -9,7 +9,13 @@ final class EnvFile
     {
         $path = app()->environmentFilePath();
         $content = is_file($path) ? (string) file_get_contents($path) : '';
-        $line = $key.'='.(preg_match('/^[A-Za-z0-9_.-]*$/', $value) ? $value : '"'.addcslashes($value, '"\\$').'"');
+        // Tra virgolette singole phpdotenv non interpreta nulla: i $ di un hash bcrypt restano come sono.
+        // Le doppie servono solo se il valore contiene un apice singolo o una barra rovesciata.
+        $line = $key.'='.match (true) {
+            preg_match('/^[A-Za-z0-9_.-]*$/D', $value) === 1 => $value,
+            strpbrk($value, "'\\") === false => "'".$value."'",
+            default => '"'.addcslashes($value, '"\\$').'"',
+        };
         $pattern = '/^'.preg_quote($key, '/').'=.*$/m';
 
         file_put_contents($path, preg_match($pattern, $content)

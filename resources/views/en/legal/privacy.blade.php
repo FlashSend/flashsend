@@ -29,7 +29,7 @@
                 <td>Encrypted file, encrypted name and file list, size, expiry, number of downloads and date of the first and last download, password (only as a bcrypt hash, if set)</td>
                 <td>Providing the file transfer service and the download receipt to the sender (the receipt shows when and how many times the file was downloaded, not who downloaded it)</td>
                 <td>Performance of the requested service (Art. 6(1)(b))</td>
-                <td>Until the chosen expiry (1 to 30 days) or the download limit; then deleted automatically. If the link is disabled after an abuse report, we may keep the encrypted copy for as long as it is needed to establish the facts or by the authorities (art. 6.1.f and 6.1.c); for child sexual abuse material, at least {{ config('filedrop.hold_min_days') }} days (art. 14-ter of Italian Law 269/1998)</td>
+                <td>Until the chosen expiry (1 to 30 days) or the download limit; then deleted automatically. If the link is disabled after an abuse report, we may keep the encrypted copy for as long as it is needed to establish the facts or by the authorities (art. 6.1.f and 6.1.c); for child sexual abuse material, at least {{ config('filedrop.hold_min_days') }} days (art. 14-ter of Italian Law 269/1998). While a report of child sexual abuse is still to be reviewed, this data and the encrypted copy may be kept past the expiry until we have reviewed it; the link expires anyway</td>
             </tr>
             <tr>
                 <td>File requests: encrypted title and message, number of files received, expiry, hash of the inbox token, hash of the creator's IP</td>

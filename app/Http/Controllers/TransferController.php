@@ -6,22 +6,22 @@ use App\Models\AbuseReport;
 use App\Models\FileRequest;
 use App\Models\Transfer;
 use App\Services\AbuseGuard;
+use App\Services\DownloadTicket;
 use App\Services\PasswordGuard;
 use App\Services\R2Multipart;
 use App\Services\StorageBrake;
 use App\Services\TrafficCap;
 use App\Services\Turnstile;
+use App\Services\UploadLifecycle;
 use App\Services\UploadQuota;
 use App\Support\ClientIp;
 use Aws\Exception\AwsException;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -70,6 +70,7 @@ class TransferController extends Controller
         private readonly UploadQuota $quota,
         private readonly Turnstile $turnstile,
         private readonly AbuseGuard $abuse,
+        private readonly UploadLifecycle $uploads,
     ) {}
 
     /* ================================================================== */
@@ -155,10 +156,10 @@ class TransferController extends Controller
         // Prima il multipart su R2: se fallisce non resta un record orfano nel DB.
         try {
             $uploadId = $this->r2->create($objectKey);
-        } catch (AwsException $e) {
-            $this->quota->release($quotaKeys, $size);
-            if ($fileRequest) {
-                FileRequest::whereKey($fileRequest->uuid)->where('uploads_count', '>', 0)->decrement('uploads_count');
+        } catch (\Throwable $e) {
+            $this->uploads->rollback($uuid, $objectKey, null, $quotaKeys, $size, $fileRequest?->uuid);
+            if (! $e instanceof AwsException) {
+                throw $e;
             }
             Log::error('CreateMultipartUpload fallito', ['error' => $e->getAwsErrorCode() ?? $e->getMessage()]);
             abort(Response::HTTP_SERVICE_UNAVAILABLE, __('Lo storage R2 non risponde: controlla credenziali, bucket ed endpoint nel .env.'));
@@ -185,10 +186,16 @@ class TransferController extends Controller
             'wrapped_key' => $fileRequest ? $data['wrapped_key'] : null,
         ]);
         $transfer->uuid = $uuid;
-        $transfer->save();
+        try {
+            $transfer->save();
+            // Se l'upload viene annullato o resta fermo si restituiscono i byte mai caricati (App\Services\UploadQuota).
+            $this->quota->remember($uuid, $quotaKeys, $size);
+        } catch (\Throwable $e) {
+            // Senza record nessuno potrebbe più annullarlo: multipart, quota e posto nella richiesta resterebbero occupati.
+            $this->uploads->rollback($uuid, $objectKey, $uploadId, $quotaKeys, $size, $fileRequest?->uuid);
 
-        // Se l'upload viene annullato o resta fermo si restituiscono i byte mai caricati (App\Services\UploadQuota).
-        $this->quota->remember($uuid, $quotaKeys, $size);
+            throw $e;
+        }
 
         return response()->json([
             'uuid' => $uuid,
@@ -318,11 +325,18 @@ class TransferController extends Controller
             throw ValidationException::withMessages(['parts' => __('La dimensione del file caricato non corrisponde. Upload annullato.')]);
         }
 
-        $transfer->forceFill([
-            'status' => Transfer::STATUS_READY,
-            'r2_upload_id' => null,
-            'completed_at' => now(),
-        ])->save();
+        if (! $transfer->markReady()) {
+            // Due "complete" insieme (il browser riprova se la risposta si perde): l'altro è arrivato prima e il file
+            // è quello buono, quindi non va eliminato.
+            $current = $transfer->fresh();
+            if ($current?->isReady()) {
+                return response()->json($this->uploadResult($current));
+            }
+
+            // Annullato mentre R2 univa le parti.
+            $this->uploads->discardCompleted($transfer);
+            abort(Response::HTTP_CONFLICT, __('Questo upload non è più in corso.'));
+        }
         $this->quota->settle($transfer->uuid);
 
         return response()->json($this->uploadResult($transfer));
@@ -347,7 +361,8 @@ class TransferController extends Controller
     {
         $this->authorizeUpload($request, $transfer);
 
-        $this->cancelUpload($transfer, $this->r2, $this->quota);
+        // null = completato proprio adesso: il file esiste e il link funziona, non si può dire "annullato".
+        abort_if($this->uploads->cancel($transfer) === null, Response::HTTP_CONFLICT, __('Questo upload non è più in corso.'));
 
         return response()->noContent();
     }
@@ -442,7 +457,7 @@ class TransferController extends Controller
                 'url' => $this->r2->presignGet($transfer->object_key, $ttl),
                 'expires_in' => $ttl * 60,
                 // Per continuare questo stesso download dopo una pausa: vedi resumeDownload().
-                'resume_ticket' => $this->resumeTicket($transfer),
+                'resume_ticket' => DownloadTicket::issue($transfer),
             ]);
         }
 
@@ -465,15 +480,15 @@ class TransferController extends Controller
             return $this->downloadError($request, 'transfer', __('Questo file è stato rimosso perché viola i Termini di servizio.'), 410);
         }
 
-        try {
-            $ticket = json_decode(Crypt::decryptString((string) $request->input('ticket')), true);
-        } catch (DecryptException) {
-            $ticket = null;
+        if (! DownloadTicket::isValid($request->input('ticket'), $transfer)) {
+            return $this->downloadError($request, 'transfer', __('Il tempo per riprendere questo download è finito. Ricarica la pagina e scaricalo di nuovo.'), 410);
         }
 
-        $valid = is_array($ticket) && ($ticket['download'] ?? null) === $transfer->uuid && (int) ($ticket['until'] ?? 0) > now()->getTimestamp();
-        if (! $valid || $transfer->isExpired()) {
-            return $this->downloadError($request, 'transfer', __('Il tempo per riprendere questo download è finito. Ricarica la pagina e scaricalo di nuovo.'), 410);
+        // Se contano anche i download e il tetto è raggiunto si aspetta il periodo dopo. I byte di questo file sono
+        // già stati contati alla partenza: non si contano di nuovo.
+        $traffic = app(TrafficCap::class);
+        if ($traffic->blocksDownloads()) {
+            return $this->downloadError($request, 'transfer', $traffic->message(), 429);
         }
 
         $ttl = (int) config('filedrop.download_url_ttl_minutes');
@@ -482,20 +497,6 @@ class TransferController extends Controller
             'url' => $this->r2->presignGet($transfer->object_key, $ttl),
             'expires_in' => $ttl * 60,
         ]);
-    }
-
-    /**
-     * Biglietto cifrato (APP_KEY), senza nulla da salvare nel database. Con un limite di download vale
-     * quanto il file resta su R2 dopo l'ultimo download, altrimenti fino alla scadenza.
-     */
-    private function resumeTicket(Transfer $transfer): string
-    {
-        $until = $transfer->expires_at;
-        if ($transfer->max_downloads !== null) {
-            $until = $until->min(now()->addHours((int) config('filedrop.self_destruct_grace_hours')));
-        }
-
-        return Crypt::encryptString(json_encode(['download' => $transfer->uuid, 'until' => $until->getTimestamp()]));
     }
 
     /**
@@ -582,47 +583,7 @@ class TransferController extends Controller
 
         $this->turnstile->verify($request->input('cf_turnstile_response'), $request->ip(), 'report');
 
-        // Una segnalazione per "connessione": IPv4 /24, IPv6 /48 (App\Support\ClientIp).
-        $ipHash = AbuseGuard::hashIp(ClientIp::reportBucket($request->ip()));
-        $report = AbuseReport::firstOrCreate(
-            ['transfer_uuid' => $transfer->uuid, 'reporter_ip_hash' => $ipHash],
-            [
-                'reason' => $data['reason'],
-                'details' => \App\Support\LinkKey::strip($data['details'] ?? null),
-                'reporter_email' => $data['email'] ?? null,
-            ],
-        );
-
-        if ($report->wasRecentlyCreated) {
-            Log::warning('Nuova segnalazione di abuso', [
-                'report' => $report->id,
-                'transfer' => $transfer->uuid,
-                'reason' => $report->reason,
-            ]);
-
-            // Si disattiva da solo solo per i motivi gravi (abusi su minori, malware, phishing):
-            // per gli altri decide il gestore dall'area admin, così 3 segnalazioni di comodo
-            // non bastano a far sparire il file di qualcun altro.
-            $threshold = (int) config('filedrop.auto_disable_after_reports');
-            $count = AbuseReport::where('transfer_uuid', $transfer->uuid)
-                ->where('status', AbuseReport::STATUS_OPEN)
-                ->whereIn('reason', (array) config('filedrop.auto_disable_reasons', []))
-                ->count();
-
-            if ($threshold > 0 && $count >= $threshold && ! $transfer->isDisabled()) {
-                // Il file resta su R2 (si può riattivare se le segnalazioni sono infondate) ma è già
-                // inaccessibile: si scarica solo con un URL firmato che il server ora rifiuta (410),
-                // il bucket non è pubblico e gli URL già emessi scadono entro download_url_ttl_minutes.
-                $this->abuse->disable($transfer, "Disattivato in automatico dopo {$count} segnalazioni", deleteObject: false);
-                app(\App\Services\SecurityLog::class)->record('auto_disabled', $request->ip(), $transfer->uuid, 410);
-                // Qualunque sia il motivo, il file cifrato si conserva prima che R2 lo cancelli alla scadenza.
-                $this->abuse->hold($transfer, $transfer->disabled_reason);
-                app(\App\Services\SecurityLog::class)->record('auto_hold', null, $transfer->uuid);
-                Log::warning('Transfer disattivato in automatico', ['transfer' => $transfer->uuid, 'reports' => $count]);
-            }
-        }
-
-        if (! $report->wasRecentlyCreated) {
+        if (! $this->abuse->report($transfer, $data['reason'], $data['details'] ?? null, $data['email'] ?? null, $request->ip())) {
             // Una sola segnalazione per IP e per link: la seconda non conta e non cambia nulla.
             return response()->json([
                 'message' => __('Hai già segnalato questo file da questa connessione. La segnalazione precedente è in esame: non serve inviarla di nuovo.'),
@@ -638,42 +599,6 @@ class TransferController extends Controller
     /* ================================================================== */
     /*  Helper                                                             */
     /* ================================================================== */
-
-    /**
-     * Annulla un upload multipart: abort su R2, restituzione della quota non usata,
-     * posto libero nella richiesta di file, record eliminato. Usato anche da app:release-stale-uploads.
-     */
-    public static function cancelUpload(Transfer $transfer, R2Multipart $r2, UploadQuota $quota): int
-    {
-        $uploaded = 0;
-        try {
-            if ($transfer->r2_upload_id) {
-                $uploaded = $r2->uploadedBytes($transfer->object_key, $transfer->r2_upload_id);
-            }
-        } catch (\Throwable $e) {
-            // Se non sappiamo quanto è stato caricato, non restituiamo nulla (prudenza).
-            $uploaded = PHP_INT_MAX;
-        }
-
-        try {
-            if ($transfer->r2_upload_id) {
-                $r2->abort($transfer->object_key, $transfer->r2_upload_id);
-            }
-        } catch (AwsException $e) {
-            // Non bloccante: app:prune-transfers e la lifecycle rule "abort incomplete multipart" ci riprovano.
-            Log::warning('AbortMultipartUpload fallito', ['uuid' => $transfer->uuid, 'error' => $e->getAwsErrorCode()]);
-        }
-
-        $released = $quota->releaseUnused($transfer->uuid, $uploaded);
-
-        if ($transfer->request_uuid) {
-            FileRequest::whereKey($transfer->request_uuid)->where('uploads_count', '>', 0)->decrement('uploads_count');
-        }
-
-        $transfer->delete();
-
-        return $released;
-    }
 
     private function uploadToken(Request $request): mixed
     {

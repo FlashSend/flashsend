@@ -156,7 +156,7 @@
             <li><strong class="text-white">Nessun indirizzo pubblico</strong> per i file sullo storage: l'accesso pubblico di R2 (<code>r2.dev</code>) è disattivato
                 e i file cifrati si scaricano solo con link firmati che valgono {{ (int) config('filedrop.download_url_ttl_minutes') }} minuti, rilasciati dopo i controlli
                 su scadenza, password e limite di download.</li>
-            <li><strong class="text-white">Pausa e ripresa</strong>: chi mette in pausa un download riceve un permesso cifrato che vale solo per quel file, per continuare senza ripetere la password
+            <li><strong class="text-white">Pausa e ripresa</strong>: chi mette in pausa un download riceve un permesso cifrato che vale solo per quel file e al massimo {{ (int) config('filedrop.download_resume_hours') }} ore, per continuare senza ripetere la password
                 e senza che conti un altro download. Per riprendere un invio dopo aver chiuso la pagina, chiave e codice dell'invio restano nel tuo browser finché non è finito,
                 per {{ (int) config('filedrop.pending_ttl_hours') }} ore al massimo; a noi la chiave non arriva mai. Su un computer condiviso usa una finestra in incognito.</li>
             <li><strong class="text-white">Avviso sui file eseguibili</strong>: se un invio contiene programmi o script (.exe, .msi, .bat, .apk, .js…),

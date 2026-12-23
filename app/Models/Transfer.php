@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Size;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -179,6 +180,32 @@ class Transfer extends Model
         return $this->isReady() && ! $this->isDisabled() && ! $this->isExpired() && ! $this->hasReachedDownloadLimit();
     }
 
+    /**
+     * Upload completato: passa a "ready" solo se è ancora in corso, con un solo UPDATE. Le chiamate a R2 prima di
+     * questo punto durano, e nel frattempo l'upload può essere stato annullato (save() non se ne accorgerebbe).
+     *
+     * @return bool false se il record non c'è più o non è più in corso
+     */
+    public function markReady(): bool
+    {
+        $now = now();
+        $done = static::whereKey($this->uuid)
+            ->where('status', self::STATUS_UPLOADING)
+            ->where('r2_upload_id', $this->r2_upload_id)
+            ->update(['status' => self::STATUS_READY, 'r2_upload_id' => null, 'completed_at' => $now, 'updated_at' => $now]) === 1;
+
+        if ($done) {
+            // Una query diretta non fa scattare gli eventi: qui si aggiorna il model e si avvisa chi ascolta
+            // Transfer::updated (contatori in AdminServiceProvider), una volta sola.
+            $this->forceFill(['status' => self::STATUS_READY, 'r2_upload_id' => null, 'completed_at' => $now, 'updated_at' => $now]);
+            $this->syncChanges();
+            $this->syncOriginal();
+            $this->fireModelEvent('updated', false);
+        }
+
+        return $done;
+    }
+
     public function checkPassword(?string $password): bool
     {
         if (! $this->isProtected()) {
@@ -239,15 +266,7 @@ class Transfer extends Model
 
     public function humanSize(): string
     {
-        // Implementazione locale (non Number::fileSize) per non richiedere l'estensione PHP intl.
-        // Separatore decimale della lingua corrente (virgola in italiano), come nella UI JavaScript.
-        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
-        $bytes = max(0, $this->size_bytes);
-        $i = $bytes > 0 ? min(count($units) - 1, (int) floor(log($bytes, 1024))) : 0;
-
-        [$dec, $thousands] = app()->getLocale() === 'it' ? [',', '.'] : ['.', ','];
-
-        return number_format($bytes / (1024 ** $i), $i === 0 ? 0 : 1, $dec, $thousands).' '.$units[$i];
+        return Size::human($this->size_bytes);
     }
 
     public function downloadsLeft(): ?int
@@ -265,8 +284,18 @@ class Transfer extends Model
      */
     public function scopePrunable(Builder $query): Builder
     {
-        // I file conservati per le autorità non si toccano mai in automatico.
-        return $query->whereNull('held_at')->where(function (Builder $q) {
+        // I file conservati per le autorità non si toccano mai in automatico. Nemmeno quelli con una segnalazione per
+        // abusi su minori ancora aperta: basta una segnalazione, che da sola non disattiva il link (sotto la soglia di
+        // filedrop.auto_disable_after_reports chiunque potrebbe far sparire file altrui). Aspettano che l'admin decida,
+        // al massimo filedrop.report_retention_days, quando si elimina la segnalazione.
+        //
+        // LIMITE: qui si ferma solo la pulizia dell'app. Il file resta sotto transfers/{giorni}d/, dove la Object
+        // Lifecycle Rule di R2 lo cancella comunque intorno alla scadenza, senza passare dal sito. Lo salva solo lo
+        // spostamento in quarantine/ (AbuseGuard::hold), quindi una segnalazione del genere va guardata PRIMA della
+        // scadenza: per questo AbuseGuard::report scrive una riga "critical" nel log.
+        return $query->whereNull('held_at')->whereDoesntHave('reports', fn (Builder $q) => $q
+            ->where('status', AbuseReport::STATUS_OPEN)
+            ->whereIn('reason', (array) config('filedrop.hold_min_days_reasons')))->where(function (Builder $q) {
             // I transfer disattivati per abuso restano (record e segnalazioni) per filedrop.disabled_retention_days
             // dopo la disattivazione, anche se scaduti: servono al gestore e alle autorità.
             $q->where(fn (Builder $q) => $q->where('expires_at', '<', now())->where(fn (Builder $q) => $q

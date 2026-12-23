@@ -76,6 +76,22 @@ class TrafficCap
         return implode('|', ['traffic', $period, $kind, (int) DB::table('traffic_counters')->where('period', $period)->value('resets')]);
     }
 
+    /** I download contano e il tetto del periodo è già raggiunto. Non conta nulla: serve a chi riprende un download. */
+    public function blocksDownloads(): bool
+    {
+        if (! self::countsDownloads()) {
+            return false;
+        }
+
+        $status = $this->status();
+        $reached = $status['limit'] > 0 && $status['used'] >= $status['limit'];
+        if ($reached) {
+            request()->attributes->set('traffic_refused', true); // per il log di sicurezza
+        }
+
+        return $reached;
+    }
+
     /** Restituisce byte non usati. Se nel frattempo il contatore è stato azzerato non fa nulla. */
     public function release(string $receipt, int $bytes): void
     {

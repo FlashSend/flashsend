@@ -25,20 +25,26 @@ class AdminAuth
         // Area admin spenta finché non c'è una password.
         abort_if(blank(config('admin.password_hash')), 404);
 
-        $loggedIn = AdminAuthController::isLoggedIn($request);
+        // Senza un account riconosciuto la sessione non vale, qualunque cosa contenga.
+        $account = AdminAuthController::isLoggedIn($request) ? AdminAccounts::current($request) : null;
+        $loggedIn = $account !== null;
 
         if ($guestOnly === 'guest') {
             $response = $loggedIn ? redirect()->route('admin.dashboard') : $next($request);
         } elseif (! $loggedIn) {
             AdminAuthController::forget($request);
-            $response = redirect()->route('admin.login');
+            // Alle richieste fatte dagli script si risponde 401: seguendo un redirect riceverebbero la pagina
+            // di login e la metterebbero al posto dei riquadri (public/js/admin.js su 401 ricarica la pagina).
+            $response = $request->routeIs('admin.live') || $request->expectsJson()
+                ? response()->json(['message' => 'Sessione scaduta: accedi di nuovo.'], 401)
+                : redirect()->route('admin.login');
         } else {
             // L'aggiornamento automatico della panoramica non conta come attività.
             if (! $request->routeIs('admin.live')) {
                 $request->session()->put('admin.last_seen', time());
             }
-            $account = AdminAccounts::current($request);
-            $owner = ($account['id'] ?? null) === AdminAccounts::OWNER;
+            $owner = $account['id'] === AdminAccounts::OWNER;
+            $readonly = ($account['role'] ?? 'readonly') === 'readonly';
 
             if ($owner && TwoFactor::required() && ! TwoFactor::enabled() && ! $request->routeIs('admin.two-factor.*', 'admin.logout')) {
                 // Il titolare attiva il 2FA qui; gli altri lo attivano dal link monouso, prima di poter entrare.
@@ -46,9 +52,9 @@ class AdminAuth
             } elseif (! $owner && $request->routeIs('admin.two-factor.*', 'admin.users*')) {
                 // Gestione degli account e 2FA del titolare: solo il titolare.
                 abort(403, 'Solo il titolare può aprire questa pagina.');
-            } elseif (($account['role'] ?? 'full') === 'readonly' && ! $request->isMethodSafe() && ! $request->routeIs('admin.logout', 'admin.links.progress')) {
+            } elseif ($readonly && ! $request->isMethodSafe() && ! $request->routeIs('admin.logout', 'admin.links.progress')) {
                 abort(403, 'Il tuo account è di sola consultazione.');
-            } elseif (($account['role'] ?? 'full') === 'readonly' && $request->routeIs('admin.links.evidence', 'admin.links.copy')) {
+            } elseif ($readonly && $request->routeIs('admin.links.evidence', 'admin.links.copy')) {
                 abort(403, 'Il tuo account è di sola consultazione.');
             } else {
                 $response = $next($request);

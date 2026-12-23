@@ -25,7 +25,7 @@ php artisan serve
 ```
 
 Nel `.env`: credenziali `CLOUDFLARE_R2_*`, poi
-`FILEDROP_MAX_SIZE_BYTES=32212254400` (30 GB) e `FILEDROP_CHUNK_SIZE_BYTES=52428800` (50 MB).
+`FILEDROP_MAX_SIZE_BYTES=32212254720` (30 GB, cioè 30 × 1024³) e `FILEDROP_CHUNK_SIZE_BYTES=52428800` (50 MB).
 
 ## 2. Configurazione del bucket R2
 
@@ -94,8 +94,9 @@ Link finale: `https://…/t/{uuid}#key=<chiave base64url>`.
    file oltre 1 GB) oppure Blob per i file più piccoli e gli altri browser.
 4. **Pausa o rete caduta**: si riapre la connessione con `Range: bytes=N-` (header semplice, nessuna modifica alla CORS del bucket).
    Se l'URL è scaduto, `POST /api/transfers/{uuid}/download/resume` con il `resume_ticket` ricevuto al punto 2 ne dà uno nuovo senza
-   contare un altro download. Il biglietto è cifrato con `APP_KEY` e vale fino alla scadenza, o `FILEDROP_SELF_DESTRUCT_GRACE_HOURS`
-   ore se c'è un limite di download. Chiusa la pagina, il download ricomincia da capo.
+   contare un altro download. Il biglietto (`App\Services\DownloadTicket`) è cifrato con `APP_KEY` e vale `FILEDROP_DOWNLOAD_RESUME_HOURS` ore (24), mai oltre la
+   scadenza, e non più di `FILEDROP_SELF_DESTRUCT_GRACE_HOURS` se c'è un limite di download. Con `FILEDROP_TRAFFIC_COUNT=both` e il tetto
+   raggiunto risponde 429. Chiusa la pagina, il download ricomincia da capo.
 
 ## 5. Note di sicurezza
 
@@ -175,6 +176,7 @@ Alpine è la build `@alpinejs/csp` servita da `public/js/vendor/`. Niente `unsaf
 ### Abusi
 - `php artisan transfers:nuke <uuid|link> [--reason=...] [--block]`: cancella il file da R2 (o annulla il multipart), il link risponde 410, evento `admin_nuke` nel log di sicurezza.
 - **Quarantena**: i link disattivati in automatico, o messi in quarantena dall'admin, vengono spostati da `app:preserve-held-transfers` (ogni minuto) in `quarantine/{uuid}/payload.enc`. Non creare mai una lifecycle rule su `quarantine/`. Finisce solo dall'admin ("Falso positivo" o "Elimina definitivamente"; per gli abusi su minori non prima di 45 giorni).
+- **Segnalazioni per abusi su minori**: anche una sola scrive nel log una riga `CRITICAL` ("SEGNALAZIONE CSAM") e, finché è aperta, `app:prune-transfers` non elimina il transfer. Il link resta attivo fino alla soglia automatica. Attenzione: la lifecycle rule di R2 su `transfers/{giorni}d/` cancella comunque il file intorno alla scadenza, quindi va messo in quarantena prima.
 - **Ban**: IP o reti con scadenza (admin → IP bloccati, `App\Services\BanList`).
 
 ### Area admin

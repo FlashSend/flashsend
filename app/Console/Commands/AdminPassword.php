@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\EnvFile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -24,6 +25,14 @@ class AdminPassword extends Command
 
     public function handle(): int
     {
+        // Finisce nel .env: spazi, # o virgolette cambierebbero il valore letto. Stesse regole degli altri amministratori.
+        $username = $this->option('username');
+        if ($username !== null && ! preg_match('/^[a-z0-9._-]{3,40}$/iD', $username)) {
+            $this->error('Nome utente non valido: da 3 a 40 caratteri, solo lettere, numeri, punto, trattino e trattino basso.');
+
+            return self::FAILURE;
+        }
+
         if ($this->option('generate')) {
             $password = Str::password(24, symbols: false);
         } else {
@@ -40,22 +49,10 @@ class AdminPassword extends Command
             }
         }
 
-        $env = [
-            'ADMIN_PASSWORD_HASH' => "'".Hash::make($password)."'",
-        ];
-        if ($username = $this->option('username')) {
-            $env['ADMIN_USERNAME'] = $username;
+        EnvFile::set('ADMIN_PASSWORD_HASH', Hash::make($password));
+        if ($username !== null) {
+            EnvFile::set('ADMIN_USERNAME', $username);
         }
-
-        $path = $this->laravel->environmentFilePath();
-        $content = is_file($path) ? (string) file_get_contents($path) : '';
-        foreach ($env as $key => $value) {
-            $line = "{$key}={$value}";
-            $content = preg_match("/^{$key}=.*$/m", $content)
-                ? preg_replace_callback("/^{$key}=.*$/m", fn () => $line, $content)
-                : rtrim($content)."\n{$line}\n";
-        }
-        file_put_contents($path, $content);
 
         $this->call('config:clear');
         $this->info('Password admin aggiornata.');

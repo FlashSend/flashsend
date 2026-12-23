@@ -148,7 +148,7 @@ class PauseResumeTest extends TestCase
     {
         $i = $this->ready();
         $ticket = $this->postJson("/t/{$i['uuid']}/download")->assertOk()->json('resume_ticket');
-        $this->travel(2)->days(); // senza limite di download vale fino alla scadenza
+        $this->travel(23)->hours(); // senza limite di download vale 24 ore
         $this->postJson("/api/transfers/{$i['uuid']}/download/resume", ['ticket' => $ticket])->assertOk();
 
         Transfer::findOrFail($i['uuid'])->forceFill(['disabled_at' => now()])->save();
