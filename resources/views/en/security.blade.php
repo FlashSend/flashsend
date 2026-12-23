@@ -102,13 +102,14 @@
             </li>
             <li>
                 <strong class="text-white">Check that they don't change.</strong> Below is the SHA-256 fingerprint of every JavaScript file used by the public pages, computed right now
-                on the file the server delivers. Not included: the small scripts written inside the pages (settings and translated text)
-                and the Cloudflare Turnstile anti-bot script, which does not run in these pages but in an isolated frame (see section 5). You can compute it yourself, for example with
+                on the file the server delivers. Not included: the JavaScript code written directly inside the pages.
+                It runs the buttons and the progress display, and in some pages it reads or builds the link with the key and passes the key to the scripts listed below. It has no fingerprint, but you can read it
+                in the page source (right click, "View page source")@if (config('filedrop.source_url')) and on GitHub, under <code>resources/views</code>@endif. Also not included: the Cloudflare Turnstile anti-bot script, which does not run in these pages but in an isolated frame (see section 5). You can compute the fingerprints yourself, for example with
                 <code class="break-all rounded bg-white/5 px-1.5 text-cyan-300">curl -s "{{ $scripts['filedrop-crypto.js']['url'] }}" | sha256sum</code>
-                (on Windows: <code class="rounded bg-white/5 px-1.5 text-cyan-300">certutil -hashfile filedrop-crypto.js SHA256</code>), and write it down:
-                if it ever changed without a stated reason, you'd notice.
+                (on Windows: <code class="rounded bg-white/5 px-1.5 text-cyan-300">certutil -hashfile filedrop-crypto.js SHA256</code>), and write them down:
+                if they ever changed without a stated reason, you'd notice.
                 @if (config('filedrop.source_url'))
-                    You can also compare it with the same file on GitHub, in the <code>public/js</code> folder.
+                    You can also compare them with the same files on GitHub, in the <code>public/js</code> folder.
                 @endif
             </li>
         </ol>
@@ -133,13 +134,13 @@
         <h2 class="mt-10 text-xl font-bold text-white">5. The limits, stated plainly</h2>
         <ul class="mt-3 list-disc space-y-2 pl-5">
             <li>As with every encrypted web service, the code comes from our server on every visit. The hashes above are there precisely to
-                notice if it changes. @if (config('filedrop.source_url')) Anyone can read the published code, but nobody can verify from the outside that it is exactly what runs on the server. @endif The libraries (Alpine.js in its CSP-compatible build, the QR generator) and the fonts are also served from our domain.
+                notice if the listed files change; they do not cover the code written inside the pages. @if (config('filedrop.source_url')) Anyone can read the published code, but nobody can verify from the outside that it is exactly what runs on the server. @endif The libraries (Alpine.js in its CSP-compatible build, the QR generator) and the fonts are also served from our domain.
                 The Content-Security-Policy only runs scripts that our server has marked for that page, and forbids code run through eval.</li>
             <li>No script from another company runs in the pages that hold the key. The only one we use, the Cloudflare Turnstile anti-bot check,
                 sits in a frame served from a different address (<code>{{ \App\Support\CaptchaFrame::host() }}</code>): the browser prevents it from reading
                 the page's address, where the key is, its content and the data saved by the site. On the download page it loads only if you open the report form.</li>
             <li>The site goes through Cloudflare's network, which delivers it to your browser. Like any service of this kind, it could in theory alter pages along the way:
-                the isolated frame and the Content-Security-Policy do not protect against that; comparing the hashes helps you notice it.</li>
+                the isolated frame and the Content-Security-Policy do not protect against that; comparing the hashes helps you notice it, but only for the listed files.</li>
             <li>Whoever has the full link can open the file: send it only to the recipient and, for sensitive documents, add a password
                 or a one-download limit.</li>
             <li>Security also depends on the device: an infected computer can read files before encryption or after decryption.</li>

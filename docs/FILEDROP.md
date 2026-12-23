@@ -133,6 +133,16 @@ php artisan test --filter=TransferFlowTest
 
 I test usano un R2 finto in memoria: nessuna credenziale necessaria.
 
+Gli script del browser (`public/js`) hanno i loro test in `tests/js`: cifratura, pacchetti, upload, download, pausa e ripresa.
+Serve solo Node 22 o successivo, senza installare pacchetti:
+
+```bash
+node --test tests/js/*.test.mjs
+```
+
+`tests/js/formato.test.mjs` contiene dati cifrati con il formato attuale: se fallisce, i link già inviati non si aprirebbero più.
+Il codice scritto dentro le pagine (`resources/views`) non è coperto da questi test.
+
 ## 7. Hardening e multilingua (dicembre 2026)
 
 ### HTTPS

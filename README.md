@@ -42,7 +42,7 @@ sha256sum public/js/*.js public/js/vendor/*.js
 curl -s https://flashsend.it/js/filedrop-crypto.js | sha256sum
 ```
 
-`admin.js` is used only by the admin area and is not on that page. This check covers the script files, not the small inline scripts in the pages or the code running on the server, which nobody can verify from outside.
+`admin.js` is used only by the admin area and is not on that page. This check covers the script files only. It does not cover the JavaScript written inside the pages (in `resources/views`), which runs the interface and, on some pages, reads or builds the link with the key and passes the key to those files. Nor does it cover the code running on the server, which nobody can verify from outside.
 
 ## Run it
 
@@ -70,6 +70,7 @@ Tests need no credentials:
 
 ```bash
 php artisan test
+node --test tests/js/*.test.mjs    # browser scripts: encryption, upload, pause and resume (Node 22 or later, nothing to install)
 ```
 
 ## Security issues

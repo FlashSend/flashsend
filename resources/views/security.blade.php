@@ -103,13 +103,14 @@
             </li>
             <li>
                 <strong class="text-white">Controlla che non cambino.</strong> Qui sotto c'è l'impronta SHA-256 di ogni file JavaScript delle pagine pubbliche, calcolata in questo momento
-                sul file che il server distribuisce. Non sono compresi i piccoli script scritti dentro le pagine (impostazioni e testi tradotti)
-                e lo script della verifica anti-bot Cloudflare Turnstile, che non gira in queste pagine ma in un riquadro isolato (vedi il punto 5). Puoi ricalcolarla da te, ad esempio con
+                sul file che il server distribuisce. Non è compreso il codice JavaScript scritto direttamente dentro le pagine:
+                fa funzionare i pulsanti e l'avanzamento, e in alcune pagine legge o compone il link con la chiave e la passa agli script elencati qui sotto. Non ha un'impronta, ma puoi leggerlo
+                nel sorgente della pagina (tasto destro, "Visualizza sorgente pagina")@if (config('filedrop.source_url')) e su GitHub, nella cartella <code>resources/views</code>@endif. Non è compreso nemmeno lo script della verifica anti-bot Cloudflare Turnstile, che non gira in queste pagine ma in un riquadro isolato (vedi il punto 5). Puoi ricalcolare le impronte da te, ad esempio con
                 <code class="break-all rounded bg-white/5 px-1.5 text-cyan-300">curl -s "{{ $scripts['filedrop-crypto.js']['url'] }}" | sha256sum</code>
-                (su Windows: <code class="rounded bg-white/5 px-1.5 text-cyan-300">certutil -hashfile filedrop-crypto.js SHA256</code>), e annotarla:
-                se un giorno cambiasse senza un motivo dichiarato, te ne accorgeresti.
+                (su Windows: <code class="rounded bg-white/5 px-1.5 text-cyan-300">certutil -hashfile filedrop-crypto.js SHA256</code>), e annotarle:
+                se un giorno cambiassero senza un motivo dichiarato, te ne accorgeresti.
                 @if (config('filedrop.source_url'))
-                    Puoi anche confrontarla con quella dello stesso file su GitHub, nella cartella <code>public/js</code>.
+                    Puoi anche confrontarle con quelle degli stessi file su GitHub, nella cartella <code>public/js</code>.
                 @endif
             </li>
         </ol>
@@ -134,13 +135,13 @@
         <h2 class="mt-10 text-xl font-bold text-white">5. I limiti, detti chiaramente</h2>
         <ul class="mt-3 list-disc space-y-2 pl-5">
             <li>Come per ogni servizio web cifrato, il codice arriva dal nostro server a ogni visita. Gli hash qui sopra servono proprio a
-                notare se cambia. @if (config('filedrop.source_url')) Il codice pubblicato si può leggere, ma dall'esterno nessuno può verificare che sul server giri proprio quello. @endif Anche le librerie (Alpine.js nella build compatibile con la CSP, generatore di QR) e i caratteri tipografici sono serviti dal nostro dominio.
+                notare se cambiano i file elencati; non coprono il codice scritto dentro le pagine. @if (config('filedrop.source_url')) Il codice pubblicato si può leggere, ma dall'esterno nessuno può verificare che sul server giri proprio quello. @endif Anche le librerie (Alpine.js nella build compatibile con la CSP, generatore di QR) e i caratteri tipografici sono serviti dal nostro dominio.
                 La Content-Security-Policy fa partire solo gli script che il nostro server ha contrassegnato per quella pagina, e vieta il codice eseguito con eval.</li>
             <li>Nelle pagine che hanno la chiave non gira nessuno script di altre società. L'unico che usiamo, la verifica anti-bot Cloudflare Turnstile,
                 sta in un riquadro servito da un altro indirizzo (<code>{{ \App\Support\CaptchaFrame::host() }}</code>): il browser gli impedisce di leggere
                 l'indirizzo della pagina, dove sta la chiave, il suo contenuto e i dati salvati dal sito. Nella pagina di download si carica solo se apri il modulo di segnalazione.</li>
             <li>Il sito passa dalla rete di Cloudflare, che lo consegna al tuo browser. Come ogni servizio di questo tipo potrebbe in teoria modificare le pagine lungo il percorso:
-                il riquadro isolato e la Content-Security-Policy non proteggono da questo, il confronto degli hash aiuta ad accorgersene.</li>
+                il riquadro isolato e la Content-Security-Policy non proteggono da questo, il confronto degli hash aiuta ad accorgersene, ma solo per i file elencati.</li>
             <li>Chi ha il link completo può aprire il file: mandalo solo al destinatario e, per i documenti delicati, aggiungi una password
                 o il limite di un download.</li>
             <li>La sicurezza dipende anche dal dispositivo: un computer infetto può leggere i file prima della cifratura o dopo la decifratura.</li>
