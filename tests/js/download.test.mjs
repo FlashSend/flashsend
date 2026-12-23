@@ -165,3 +165,43 @@ test('Annulla durante il download e durante la pausa', async () => {
         await entro(fine);
     }
 });
+
+test('connessione caduta dopo l\'ultimo byte: finisce, senza chiedere un pezzo che non esiste', async () => {
+    const server = new Server();
+    const p = await prepara({ server });
+    server.guastoGet = () => ({ taglia: server.oggetto.length }); // tutti i byte, poi un errore invece della fine
+    const { blob } = await p.orologio.finoA(p.d.start(null, memoria));
+    assert.deepEqual(await byte(blob), p.dati);
+    assert.equal(server.get.length, 1);
+});
+
+test('tetto del sito raggiunto alla ripresa: si ferma con il messaggio, e dopo riprende da dove era', async () => {
+    const server = new Server();
+    server.guastoGet = (da, volta) => (volta === 1 ? { fermoDopo: 2000 } : undefined);
+    let pieno = true;
+    const messaggio = 'Il conteggio riparte domani.';
+    server.guastoApi = (a) => (a === 'continua' && pieno ? { status: 429, dati: { message: messaggio, errors: { transfer: [messaggio] } } } : undefined);
+    const p = await prepara({ server });
+    const avvisi = [];
+    p.d.onState = (s, m) => avvisi.push([s, m]);
+    const fine = p.d.start(null, memoria);
+    await finche(() => p.visto.percent > 30);
+    p.d.pause();
+    await p.orologio.avanti(400_000);
+    p.d.resume();
+    await p.orologio.avanti(3_600_000);
+    assert.equal(server.conta('continua'), 1, 'nessun nuovo tentativo da solo');
+    assert.deepEqual(avvisi.at(-1), ['paused', messaggio]);
+
+    pieno = false;
+    p.d.resume();
+    assert.deepEqual(await byte((await entro(fine)).blob), p.dati);
+    assert.equal(server.download, 1);
+});
+
+test('"Salva con nome" chiuso: riconoscibile, e non parte nessun download', async () => {
+    const p = await prepara({ size: 2 * 1024 ** 3 });
+    p.window.showSaveFilePicker = async () => { throw new DOMException('chiuso', 'AbortError'); };
+    await assert.rejects(p.d.start(null), { name: 'AbortError', pickerCancelled: true });
+    assert.equal(p.server.richieste.length, 0);
+});

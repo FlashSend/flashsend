@@ -61,7 +61,7 @@
 
             @if ($closed)
                 <p class="mt-3 text-xs text-slate-400">Chiusa il {{ $date($g->closed_at) }}: {{ $resolutions[$list->first()->resolution] ?? 'chiusa' }}.</p>
-            @else
+            @elseif (\App\Services\Admin\AdminAccounts::canWrite())
                 <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-white/5 pt-4">
                     @if ($t?->isReady())
                         <x-admin-action :action="$act('quarantena')" :label="$t->isHeld() ? 'Conferma la quarantena' : 'Conferma e metti in quarantena'" primary />

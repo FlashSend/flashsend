@@ -83,7 +83,7 @@
                 <a x-show="dailyLimit && cfg.donateUrl" x-cloak :href="cfg.donateUrl" target="_blank" rel="noopener noreferrer"
                    class="mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-sm font-semibold text-ink-950 transition hover:bg-amber-300">☕ {{ __('Aiutaci ad alzare il limite: offrici un caffè') }}</a>
 
-                <button type="submit" :disabled="!items.length || busy"
+                <button type="submit" :disabled="!canSend()"
                         class="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3.5 font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:from-indigo-500 hover:to-violet-500 disabled:cursor-not-allowed disabled:opacity-40">
                     <span x-text="busy ? $t('Preparazione…') : $t('Invia in modo sicuro')"></span>
                 </button>
@@ -231,8 +231,8 @@
                         if (!h.k || !h.pk) { this.state = 'nokey'; return; }
                         this.publicKey = h.pk;
                         try {
-                            // pk è in fondo al link: se è stata tagliata meglio dirlo subito, non al momento dell'invio.
-                            if (C.fromBase64Url(h.pk).length !== 65) throw new Error('pk');
+                            // pk è in fondo al link: se è tagliata o alterata meglio dirlo subito, non al momento dell'invio.
+                            if (!(await C.isValidPublicKey(h.pk))) throw new Error('pk');
                             this.req = await C.decryptMeta(await C.importKey(h.k), this.cfg.encryptedMeta);
                             document.title = `${this.req.title} · ${this.cfg.brand}`;
                         } catch (_) {
@@ -240,11 +240,15 @@
                             return;
                         }
                         this.state = 'ready';
-                        this.$nextTick(() => { this.captcha = window.FlashSendCaptcha(this.$refs.captcha, this.cfg.captchaUrl, 'upload'); });
+                        this.$nextTick(() => { this.captcha = window.FlashSendCaptcha?.(this.$refs.captcha, this.cfg.captchaUrl, 'upload'); });
+                    },
+
+                    canSend() {
+                        return this.items.length > 0 && this.totalSize() > 0 && !this.busy;
                     },
 
                     async send() {
-                        if (!this.items.length || this.busy) return;
+                        if (!this.canSend()) return;
                         if (!window.isSecureContext || !window.crypto?.subtle) { this.error = t('La cifratura richiede HTTPS (o localhost).'); return; }
                         if (this.captcha?.enabled && !this.captcha.token()) { this.error = t('Attendi la verifica anti-bot qui sopra, poi riprova.'); return; }
 

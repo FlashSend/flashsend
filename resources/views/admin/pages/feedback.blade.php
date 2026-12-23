@@ -1,5 +1,6 @@
 @php
     use App\Services\SiteStats as S;
+    $canWrite = \App\Services\Admin\AdminAccounts::canWrite();
     $card = 'rounded-2xl border border-white/10 bg-ink-900 p-5';
     $muted = 'text-xs text-slate-400';
     $today = end($series);
@@ -29,7 +30,7 @@
                     <a href="{{ route('admin.feedback', ['vista' => $key]) }}" class="rounded-full px-3 py-1 text-xs transition {{ $view === $key ? 'bg-indigo-500 font-semibold text-white' : 'bg-white/5 text-slate-300 hover:bg-white/10' }}">{{ $label }}@if ($key === 'nuovi') <span class="opacity-70">{{ $o['feedback_new'] }}</span>@endif</a>
                 @endforeach
             </nav>
-            @if ($o['feedback_new'] > 0)
+            @if ($canWrite && $o['feedback_new'] > 0)
                 <x-admin-action :action="route('admin.feedback.all')" label="Segna tutti come gestiti" />
             @endif
         </div>
@@ -40,7 +41,9 @@
                         <p class="{{ $muted }}"><span aria-label="{{ $f->positive ? 'Positivo' : 'Negativo' }}">{{ $f->positive ? '👍' : '👎' }}</span> · {{ $f->created_at->timezone(S::timezone())->format('d/m/Y H:i') }} · {{ $f->context === 'request' ? 'richiesta di file' : 'invio' }}{{ $f->handled_at ? ' · gestito' : '' }}</p>
                         @if ($f->comment)<p class="mt-1 whitespace-pre-line break-words text-slate-100">{{ $f->comment }}</p>@endif
                     </div>
-                    <x-admin-action :action="route('admin.feedback.update', $f)" :label="$f->handled_at ? 'Riapri' : 'Segna come gestito'" />
+                    @if ($canWrite)
+                        <x-admin-action :action="route('admin.feedback.update', $f)" :label="$f->handled_at ? 'Riapri' : 'Segna come gestito'" />
+                    @endif
                 </li>
             @empty
                 <li class="py-6 text-slate-400">{{ $view === 'nuovi' ? 'Hai letto tutti i feedback.' : 'Nessun feedback.' }}</li>

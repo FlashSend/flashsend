@@ -36,19 +36,26 @@
             // Senza allow-top-navigation non può portare altrove la pagina.
             frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
 
-            const failed = setTimeout(() => {
-                const p = document.createElement('p');
-                p.className = 'text-xs text-amber-300';
-                p.textContent = i18n ? i18n.t('La verifica anti-bot non si è caricata. Disattiva eventuali blocchi e ricarica la pagina.') : '';
-                el.append(p);
-            }, LOAD_TIMEOUT);
+            // Un solo avviso, anche se gli errori si ripetono (Turnstile riprova da solo).
+            let notice = null;
+            const warn = (show) => {
+                if (!show) { notice?.remove(); notice = null; return; }
+                if (notice) return;
+                notice = document.createElement('p');
+                notice.className = 'text-xs text-amber-300';
+                notice.textContent = i18n ? i18n.t('La verifica anti-bot non si è caricata. Disattiva eventuali blocchi e ricarica la pagina.') : '';
+                el.append(notice);
+            };
+            const failed = setTimeout(() => warn(true), LOAD_TIMEOUT);
 
             root.addEventListener('message', (e) => {
                 if (e.source !== frame.contentWindow || e.origin !== url.origin) return;
                 const d = e.data;
                 if (!d || d.source !== 'flashsend-captcha') return;
-                if (d.type === 'ready') clearTimeout(failed);
-                else token = d.type === 'token' && typeof d.token === 'string' ? d.token : null;
+                if (d.type === 'ready') { clearTimeout(failed); return; }
+                token = d.type === 'token' && typeof d.token === 'string' ? d.token : null;
+                if (token) warn(false);
+                else if (d.type === 'error') warn(true);
             });
 
             frame.src = url.href;

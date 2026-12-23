@@ -44,7 +44,8 @@
          * @param {?string} o.downloadToken  derivato dalla chiave (FileDropCrypto.downloadToken)
          * @param {string} o.resumeEndpoint  POST /api/transfers/{uuid}/download/resume
          * @param {(p:object)=>void} [o.onProgress]
-         * @param {(s:'running'|'paused'|'waiting')=>void} [o.onState]  waiting = manca la rete, riprova da solo
+         * @param {(s:'running'|'paused'|'waiting', message?:string)=>void} [o.onState]  waiting = manca la rete, riprova da solo;
+         *        message = perché si è fermato da solo (limite del sito)
          */
         constructor({ key, meta, files = null, size, chunkSize, endpoint, resumeEndpoint, csrf, downloadToken = null, onProgress = () => {}, onState = () => {} }) {
             Object.assign(this, { key, meta, files, size, chunkSize, endpoint, resumeEndpoint, csrf, downloadToken, onProgress, onState });
@@ -68,7 +69,11 @@
             // 1) Destinazione. Il picker va aperto PRIMA di qualsiasi await di rete.
             let writable = null;
             if (useDisk) {
-                const handle = await root.showSaveFilePicker({ suggestedName: this.meta.name });
+                const handle = await root.showSaveFilePicker({ suggestedName: this.meta.name }).catch((err) => {
+                    // Finestra chiusa senza scegliere: non è partito nulla, quindi non è un errore da mostrare.
+                    if (err?.name === 'AbortError') err.pickerCancelled = true;
+                    throw err;
+                });
                 writable = await handle.createWritable();
             }
 
@@ -134,7 +139,7 @@
                 const { signal } = this.connection;
                 if (Date.now() > link.until) link = await this.renew(ticket, signal);
 
-                // "bytes=N-" è un header semplice per la CORS: nessun preflight, nessuna modifica al bucket.
+                // "bytes=N-" per quasi tutti i browser è un header semplice, senza preflight; per gli altri la CORS del bucket ammette Range.
                 const res = await fetch(link.url, { signal, headers: received ? { Range: `bytes=${received}-` } : {} });
                 if (res.status !== (received ? 206 : 200) || !res.body) {
                     link.until = 0; // il prossimo tentativo usa un URL nuovo
@@ -164,6 +169,8 @@
                     for (;;) {
                         if (this.controller.signal.aborted) throw this.controller.signal.reason;
                         if (this.paused) { await this.waitToResume(Infinity); continue; }
+                        // Tutto ricevuto: chiedere altro (connessione caduta proprio alla fine) darebbe HTTP 416.
+                        if (received >= total) { this.connection?.abort(); ctrl.close(); return; }
                         let stalled = false;
                         let watchdog = null;
                         try {
@@ -184,6 +191,8 @@
                             this.connection.abort();
                             if (this.controller.signal.aborted || err instanceof FatalDownloadError) throw err;
                             if (stoppedByUser) continue;
+                            // Limite del sito: insistere è inutile. Quanto ricevuto resta, decide l'utente quando riprendere.
+                            if (err.limit) { this.paused = true; this.onState('paused', err.message); continue; }
                             // Nemmeno un byte dopo 3 tentativi: non è un'interruzione, il download non parte proprio.
                             if (++failures >= 3 && !received) throw err;
                             this.onState('waiting');
@@ -208,8 +217,12 @@
             const data = await res.json().catch(() => ({}));
             if (res.ok) return { url: data.url, until: Date.now() + (data.expires_in - 30) * 1000 };
             if (res.status === 404) throw new FatalDownloadError(t('Il file non è più disponibile: è scaduto o è stato eliminato.'));
+            if (res.status === 429) {
+                // Con "errors" è il tetto del sito, e il messaggio dice quando riparte; senza, troppe richieste.
+                throw Object.assign(new Error((data.errors && data.message) || t('Troppi tentativi, riprova tra un minuto.')), { limit: true });
+            }
             const message = data.message || t('Errore HTTP :status', { status: res.status });
-            throw res.status >= 500 || res.status === 429 ? new Error(message) : new FatalDownloadError(message);
+            throw res.status >= 500 ? new Error(message) : new FatalDownloadError(message);
         }
 
         /** Aspetta "Riprendi", il ritorno della rete o, se non è in pausa, il tempo indicato. */

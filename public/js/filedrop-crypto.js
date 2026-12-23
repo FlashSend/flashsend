@@ -245,6 +245,19 @@
         };
     }
 
+    /** La chiave pubblica nel link (#pk=…) è un vero punto della curva? Una troncata o alterata non lo è. */
+    async function isValidPublicKey(b64url) {
+        assertSupported();
+        try {
+            const raw = fromBase64Url(b64url);
+            if (raw.length !== EC_PUB_BYTES) return false;
+            await subtle.importKey('raw', raw, EC, false, []);
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
     async function wrappingKey(privateKey, publicKey, salt) {
         const bits = await subtle.deriveBits({ name: 'ECDH', public: publicKey }, privateKey, 256);
         const hkdf = await subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
@@ -317,6 +330,7 @@
         toBase64Url,
         fromBase64Url,
         generateRequestKeyPair,
+        isValidPublicKey,
         wrapKeyFor,
         unwrapKey,
         hashParams,

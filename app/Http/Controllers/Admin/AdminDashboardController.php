@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\Transfer;
 use App\Services\Admin\AuditLog;
 use App\Services\BanList;
 use App\Services\HealthCheck;
@@ -97,7 +98,8 @@ class AdminDashboardController extends AdminController
             'filters' => ['gruppo' => $group, 'evento' => $event, 'ip' => $ip, 'log_transfer' => $transfer],
             'showIp' => $request->boolean('mostra_ip'),
             'banned' => collect($log->items())->pluck('ip')->unique()->filter()->mapWithKeys(fn ($i) => [$i => $bans->isBanned($i)]),
-            'held' => DB::table('transfers')->whereNotNull('held_at')->pluck('uuid')->flip(),
+            'preserved' => Transfer::query()->toPreserve()->whereIn('uuid', collect($log->items())->pluck('transfer_uuid')->filter()->unique())
+                ->pluck('held_at', 'uuid')->map(fn ($heldAt) => $heldAt ? 'in quarantena' : 'segnalazione da esaminare')->all(),
         ]);
     }
 }

@@ -186,8 +186,8 @@
                             </div>
                         </div>
 
-                        <button type="submit"
-                                class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3.5 font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:from-indigo-500 hover:to-violet-500">
+                        <button type="submit" :disabled="saving"
+                                class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3.5 font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60">
                             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/></svg>
                             <span x-text="downloadLabel()">{{ __('Scarica file (:size)', ['size' => $transfer->humanSize()]) }}</span>
                         </button>
@@ -464,12 +464,14 @@
                 const t = window.FlashSendI18n.t;
                 const I = window.FlashSendI18n;
 
-                // Estensioni che possono eseguire codice sul dispositivo: avviso, non blocco.
-                const DANGEROUS = ['exe', 'msi', 'bat', 'cmd', 'com', 'scr', 'vbs', 'vbe', 'js', 'jse', 'ps1', 'sh', 'apk', 'dmg', 'pkg', 'app', 'jar', 'hta', 'iso', 'lnk'];
+                // Estensioni che possono eseguire codice sul dispositivo o nel browser: avviso, non blocco.
+                const DANGEROUS = ['exe', 'msi', 'bat', 'cmd', 'com', 'scr', 'vbs', 'vbe', 'js', 'jse', 'ps1', 'sh', 'apk', 'dmg', 'pkg', 'app', 'jar', 'hta', 'iso', 'lnk',
+                    'reg', 'pif', 'cpl', 'wsf', 'wsh', 'command', 'docm', 'xlsm', 'pptm', 'vhd', 'vhdx', 'html', 'htm', 'svg'];
                 const isDangerous = (name) => {
                     // Anche "foto.jpg.exe" e i file dentro una cartella "Programma.app/…".
                     const parts = String(name || '').toLowerCase().split('/');
-                    return parts.some((part, i) => {
+                    return parts.some((segment, i) => {
+                        const part = segment.replace(/[. ]+$/, ''); // Windows ignora punti e spazi finali: "fattura.exe."
                         const ext = part.includes('.') ? part.split('.').pop().trim() : '';
                         return DANGEROUS.includes(ext) && (i === parts.length - 1 || ext === 'app');
                     });
@@ -492,9 +494,11 @@
                     downloads: {{ (int) $transfer->download_count }},
                     downloader: null,
                     link: 'running',       // running | paused | waiting (manca la rete, riprova da solo)
+                    stopReason: null,      // perché il download si è fermato da solo (limite del sito)
                     loaded: null,          // Blob decifrato in memoria (anteprima / file piccoli)
                     parts: null,           // pacchetto in memoria: un Blob per file
                     view: null,            // { kind, url, name, text }
+                    saving: false,         // salvataggio in corso (lo ZIP può richiedere tempo)
                     saved: false,          // già salvato almeno una volta dalla memoria
 
                     get extension() {
@@ -551,7 +555,7 @@
                         return this.link === 'waiting' ? t('Connessione interrotta: riprovo da solo…') : t('Download e decifratura…');
                     },
                     stoppedNote() {
-                        const note = t('Quando riprendi si continua da qui. Lascia aperta questa pagina: se la chiudi il download riparte da capo.');
+                        const note = (this.stopReason ? this.stopReason + ' ' : '') + t('Quando riprendi si continua da qui. Lascia aperta questa pagina: se la chiudi il download riparte da capo.');
                         return this.cfg.limited ? note + ' ' + t('Questo link ha un limite di download: ricominciare ne consuma un altro. Hai :n ore per riprendere.', { n: this.cfg.resumeHours }) : note + ' ' + t('Puoi riprendere entro :n ore dall\'inizio.', { n: this.cfg.resumeHours });
                     },
                     speedLabel() {
@@ -614,7 +618,15 @@
                             this.key = await window.FileDropCrypto.importKey(b64);
                             this.downloadToken = await window.FileDropCrypto.downloadToken(b64);
                             this.meta = await window.FileDropCrypto.decryptMeta(this.key, this.cfg.encryptedMeta);
+                            // Il nome lo decide chi invia: via percorsi e caratteri invisibili che nascondono l'estensione vera.
+                            this.meta.name = window.FileDropBundle.cleanPath(this.meta.name).split('/').pop();
                             this.files = window.FileDropBundle.filesOf(this.meta);
+                            // Le dimensioni dell'elenco devono dare esattamente il file intero: altrimenti lo ZIP si
+                            // chiuderebbe prima di aver controllato l'autenticità degli ultimi blocchi.
+                            if (this.files && (this.files.some((f) => f.size < 0) || this.files.reduce((s, f) => s + f.size, 0) !== this.cfg.size)) {
+                                this.state = 'badkey';
+                                return;
+                            }
                             document.title = `${this.meta.name} · ${this.cfg.brand}`;
                             this.state = 'ready';
                         } catch (_) {
@@ -634,8 +646,9 @@
                             csrf: this.cfg.csrf,
                             downloadToken: this.downloadToken,
                             onProgress: (p) => { this.progress = p.percent; this.speed = p.speed; this.eta = p.eta; },
-                            onState: (s) => {
+                            onState: (s, message) => {
                                 this.link = s;
+                                this.stopReason = message || null;
                                 if (s !== 'running') { this.speed = 0; this.eta = null; }
                             },
                         });
@@ -661,6 +674,7 @@
                             this.state = 'done';
                             return true;
                         } catch (e) {
+                            if (e?.pickerCancelled) { this.state = 'ready'; return false; }
                             this.state = 'error';
                             if (e?.name === 'AbortError') { this.error = t('Download annullato.'); return false; }
                             this.error = e?.message || t('Download non riuscito.');
@@ -687,17 +701,21 @@
                         }
                     },
 
-                    saveLoaded() {
+                    async saveLoaded() {
                         // Salva la copia già decifrata in memoria: nessuna nuova richiesta al server né a R2.
-                        this.saved = true;
+                        if (this.saving) return;
+                        this.saving = true;
+                        this.error = null;
                         const B = window.FileDropBundle;
-                        if (this.files) {
-                            new Response(B.zipFromBlob(this.loaded, this.files)).blob()
-                                .then((zip) => B.save(new Blob([zip], { type: 'application/zip' }), this.meta.name))
-                                .catch((e) => { this.error = e.message; });
-                            return;
+                        try {
+                            const content = this.files ? await new Response(B.zipFromBlob(this.loaded, this.files)).blob() : this.loaded;
+                            B.save(new Blob([content], { type: this.files ? 'application/zip' : B.safeType(this.meta.type) }), this.meta.name);
+                            this.saved = true;
+                        } catch (e) {
+                            this.error = e.message;
+                        } finally {
+                            this.saving = false;
                         }
-                        B.save(new Blob([this.loaded], { type: B.safeType(this.meta.type) }), this.meta.name);
                     },
 
                     savePart(i) {

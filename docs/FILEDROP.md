@@ -32,8 +32,10 @@ Nel `.env`: credenziali `CLOUDFLARE_R2_*`, poi
 1. **Bucket privato** (niente dominio pubblico / r2.dev). API token "Object Read & Write" solo su quel bucket.
 2. **CORS** (Settings → CORS Policy): incolla `docs/r2-cors.json` con le origini reali (`APP_URL`).
    - `PUT` serve all'upload delle parti, `GET` al download.
-   - **`"ExposeHeaders": ["ETag"]` è obbligatorio**: senza, il browser non può leggere l'ETag di ogni parte
+   - **`ETag` in `ExposeHeaders` è obbligatorio**: senza, il browser non può leggere l'ETag di ogni parte
      e `CompleteMultipartUpload` è impossibile (l'app mostra un errore esplicito).
+   - `Range` in `AllowedHeaders` e `Content-Range` in `ExposeHeaders` servono a riprendere i download anche nei browser che per
+     `Range` fanno prima una richiesta di controllo (preflight).
    - Metti solo le tue origini, mai `*`: gli URL firmati sono già un segreto, la CORS evita che altri
      siti li usino dal browser di un utente.
 3. **Object Lifecycle Rules** (scadenze ammesse: 1, 3, 7, 15 o 30 giorni, default 3):
@@ -92,11 +94,11 @@ Link finale: `https://…/t/{uuid}#key=<chiave base64url>`.
 2. "Scarica" → `POST /t/{uuid}/download` (CSRF, password, scadenza, limite, +1 download) → URL GET firmato (5 min).
 3. `fetch` in streaming → decifratura chunk per chunk → file su disco con `showSaveFilePicker()` (Chrome/Edge,
    file oltre 1 GB) oppure Blob per i file più piccoli e gli altri browser.
-4. **Pausa o rete caduta**: si riapre la connessione con `Range: bytes=N-` (header semplice, nessuna modifica alla CORS del bucket).
+4. **Pausa o rete caduta**: si riapre la connessione con `Range: bytes=N-` (per quasi tutti i browser è un header semplice, senza preflight; per gli altri la CORS del bucket ammette `Range`).
    Se l'URL è scaduto, `POST /api/transfers/{uuid}/download/resume` con il `resume_ticket` ricevuto al punto 2 ne dà uno nuovo senza
    contare un altro download. Il biglietto (`App\Services\DownloadTicket`) è cifrato con `APP_KEY` e vale `FILEDROP_DOWNLOAD_RESUME_HOURS` ore (24), mai oltre la
    scadenza, e non più di `FILEDROP_SELF_DESTRUCT_GRACE_HOURS` se c'è un limite di download. Con `FILEDROP_TRAFFIC_COUNT=both` e il tetto
-   raggiunto risponde 429. Chiusa la pagina, il download ricomincia da capo.
+   raggiunto risponde 429: il download si mette in pausa e mostra quando il conteggio riparte. Chiusa la pagina, il download ricomincia da capo.
 
 ## 5. Note di sicurezza
 

@@ -156,7 +156,7 @@ class SiteStats
             'active_downloaded' => $t['active_downloaded'],
             'active_from_requests' => $t['active_from_requests'],
             'active_by_days' => collect(config('filedrop.expiry_days'))->mapWithKeys(fn (int $d) => [$d => $t['days_'.$d]])->all(),
-            'storage_brake' => $brake->active(storedBytes: $storedBytes),
+            'storage_brake' => $brake->active(storedBytes: $storedBytes, uploadingBytes: $t['uploading_bytes']),
             'uploading' => $t['uploading'],
             'expired_waiting' => $t['expired_waiting'],
             'disabled' => $t['disabled'],

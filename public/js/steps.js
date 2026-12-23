@@ -35,6 +35,7 @@
                     if (e.origin !== origin || !d || d.source !== 'flashsend-captcha') return;
                     if (d.type === 'ready') { clearTimeout(failed); mark('captcha_loaded'); }
                     else if (d.type === 'token' && typeof d.token === 'string') mark('captcha_passed');
+                    else if (d.type === 'error') mark('captcha_failed');
                 });
             } catch (_) {}
         }

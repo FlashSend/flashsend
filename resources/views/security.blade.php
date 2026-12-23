@@ -66,7 +66,7 @@
                     <li>scadenza, numero di download e quando sono avvenuti</li>
                     <li>quando il file è stato caricato e cancellato: queste due date restano per {{ config('filedrop.deleted_history_days') }} giorni dopo la cancellazione</li>
                     <li>se c'è una password e un limite di download. La password arriva al server, protetta da HTTPS, solo per essere controllata: ne salviamo un hash, mai il testo</li>
-                    <li>l'indirizzo IP, per i limiti anti abuso e nel registro di sicurezza, cancellato di norma dopo 30 giorni (vedi la <a href="{{ route('legal.privacy') }}" class="underline">privacy</a>)</li>
+                    <li>l'indirizzo IP, per i limiti anti abuso e nel registro di sicurezza, cancellato di norma dopo {{ (int) config('admin.security_log_days') }} giorni (vedi la <a href="{{ route('legal.privacy') }}" class="underline">privacy</a>)</li>
                     <li>quanti visitatori diversi arrivano ogni giorno: il codice ricavato dall'IP si cancella a fine giornata e resta solo il numero</li>
                 </ul>
             </div>
@@ -74,7 +74,7 @@
 
         <h2 class="mt-10 text-xl font-bold text-white">3. Come funziona la cifratura</h2>
         <ul class="mt-3 list-disc space-y-2 pl-5">
-            <li><strong class="text-white">AES-256-GCM</strong>, a blocchi da 50 MB. Ogni blocco ha un vettore di inizializzazione casuale e un tag di autenticazione:
+            <li><strong class="text-white">AES-256-GCM</strong>, a blocchi da {{ (int) round(config('filedrop.chunk_size_bytes') / 1048576) }} MB. Ogni blocco ha un vettore di inizializzazione casuale e un tag di autenticazione:
                 se qualcuno modifica, riordina o tronca il file, la decifratura fallisce invece di restituire dati sbagliati.</li>
             <li>Nome, tipo ed elenco dei file sono cifrati con la stessa chiave, separatamente dal contenuto.</li>
             <li>Più file e cartelle vengono uniti nel browser e ricomposti (anche come ZIP) nel browser di chi riceve.</li>
@@ -160,7 +160,7 @@
             <li><strong class="text-white">Pausa e ripresa</strong>: chi mette in pausa un download riceve un permesso cifrato che vale solo per quel file e al massimo {{ (int) config('filedrop.download_resume_hours') }} ore, per continuare senza ripetere la password
                 e senza che conti un altro download. Per riprendere un invio dopo aver chiuso la pagina, chiave e codice dell'invio restano nel tuo browser finché non è finito,
                 per {{ (int) config('filedrop.pending_ttl_hours') }} ore al massimo; a noi la chiave non arriva mai. Su un computer condiviso usa una finestra in incognito.</li>
-            <li><strong class="text-white">Avviso sui file eseguibili</strong>: se un invio contiene programmi o script (.exe, .msi, .bat, .apk, .js…),
+            <li><strong class="text-white">Avviso sui file eseguibili</strong>: se un invio contiene file che possono eseguire codice (programmi e script come .exe, .msi, .bat, .apk e .js, documenti Office con macro, pagine web…),
                 la pagina di download mostra un avviso rosso prima dell'apertura.</li>
             <li><strong class="text-white">Limiti contro gli abusi</strong>: {{ (int) round(config('filedrop.max_size_bytes') / 1073741824) }} GB per invio, {{ (int) round(config('filedrop.daily_upload_limit_per_ip_bytes') / 1073741824) }} GB al giorno per indirizzo IP e {{ \App\Services\TrafficCap::label() }}
                 in tutto il sito, {{ \App\Services\TrafficCap::countsDownloads() ? 'download compresi' : 'mentre i download non hanno un tetto' }}. Quando il tetto è vicino la pagina di invio lo dice prima di iniziare; una volta raggiunto, dice da quando si può riprovare. Ogni connessione può segnalare un link una sola volta.

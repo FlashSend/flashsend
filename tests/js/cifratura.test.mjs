@@ -91,3 +91,14 @@ test('richiesta di file: solo la casella giusta apre la chiave', async () => {
     await assert.rejects(C.unwrapKey(altra.privateKey, avvolta), /casella/);
     await assert.rejects(C.wrapKeyFor(mia.publicKey.slice(0, 60), b64), /non valida/);
 });
+
+test('chiave pubblica nel link: accettata solo se è un vero punto della curva', async () => {
+    const C = browser(['filedrop-crypto.js']).window.FileDropCrypto;
+    const { publicKey } = await C.generateRequestKeyPair();
+    assert.equal(await C.isValidPublicKey(publicKey), true);
+    const alterata = C.fromBase64Url(publicKey);
+    alterata[40] ^= 1; // stessa lunghezza, ma fuori dalla curva
+    for (const pk of [C.toBase64Url(alterata), publicKey.slice(0, -4), publicKey + 'AAAA', 'non valida!', '', undefined]) {
+        assert.equal(await C.isValidPublicKey(pk), false, String(pk));
+    }
+});

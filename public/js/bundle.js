@@ -64,10 +64,13 @@
         }
     }
 
+    // Caratteri di controllo e di direzione del testo: con questi "fattura[U+202E]fdp.exe" si leggerebbe "fatturaexe.pdf".
+    const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
     /** Percorso relativo sicuro per uno ZIP: niente "..", niente percorsi assoluti, separatore "/". */
     function cleanPath(p) {
         const parts = String(p).replace(/\\/g, '/').split('/')
-            .map((s) => s.replace(/[\u0000-\u001f]/g, '').trim())
+            .map((s) => s.replace(HIDDEN, '').trim())
             .filter((s) => s && s !== '.' && s !== '..');
         return parts.join('/').slice(0, 500) || 'file';
     }
@@ -382,7 +385,8 @@
         const all = Object.values(PREVIEW_TYPES).flat();
         const t = String(type || '').toLowerCase().split(';')[0].trim();
         if (all.includes(t)) return t;
-        const ext = String(name || '').split('.').pop().toLowerCase();
+        const base = String(name || '').split('/').pop();
+        const ext = base.includes('.') ? base.split('.').pop().toLowerCase() : ''; // un file chiamato solo "pdf" non è un PDF
         return EXT_TYPES[ext] || null;
     }
 

@@ -32,7 +32,7 @@
                 <thead class="text-xs text-slate-400"><tr><th class="py-2 pr-4 font-medium">Quando</th><th class="py-2 pr-4 font-medium">Chi</th><th class="py-2 pr-4 font-medium">Azione</th><th class="py-2 pr-4 font-medium">Su cosa</th><th class="py-2 pr-4 font-medium">Esito</th><th class="py-2 font-medium">Dettagli</th></tr></thead>
                 <tbody class="divide-y divide-white/5">
                     @forelse ($entries as $e)
-                        @php [$outcome, $color] = $outcomes[$e->outcome]; @endphp
+                        @php [$outcome, $color] = $outcomes[$e->outcome] ?? [$e->outcome, 'slate']; @endphp
                         <tr>
                             <td class="tabnum whitespace-nowrap py-2 pr-4 text-slate-300">{{ \Illuminate\Support\Carbon::parse($e->created_at)->timezone($tz)->format('d/m/Y H:i:s') }}</td>
                             <td class="whitespace-nowrap py-2 pr-4 text-slate-300">{{ $e->actor }}<span class="block font-mono text-xs text-slate-400">{{ $e->ip }}</span></td>

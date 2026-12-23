@@ -71,7 +71,7 @@
                 <td>Security log: full IP address, date and time, event type (upload, download, wrong password, blocks, reports, access to the admin area) and transfer identifier. <strong>Never</strong> keys, names or file content</td>
                 <td>Security of the service, preventing and investigating abuse, requests from authorities</td>
                 <td>Legitimate interest in security (Art. 6(1)(f)) and legal obligations (Art. 6(1)(c))</td>
-                <td>{{ config('admin.security_log_days', 30) }} days, then deleted automatically; entries about a file kept after a report stay for as long as the file is kept. Accessible only to the operator and to the people the operator authorises (see below)</td>
+                <td>{{ config('admin.security_log_days', 30) }} days, then deleted automatically; entries about a file kept after a report stay for as long as the file is kept, and those about a file with a report of child sexual abuse still to be reviewed stay until we have reviewed it. Accessible only to the operator and to the people the operator authorises (see below)</td>
             </tr>
             <tr>
                 <td>Log of actions in the admin area: who acted (the operator or an authorised person), action, date, outcome and identifier of the transfer concerned</td>
@@ -95,7 +95,7 @@
                 <td>Abuse reports: reason, description, email (optional), hash of the reporter's IP</td>
                 <td>Handling reports (Digital Services Act) and preventing repeated reports</td>
                 <td>Legal obligation (Art. 6(1)(c)) and legitimate interest (Art. 6(1)(f))</td>
-                <td>{{ (int) round(config('filedrop.report_retention_days') / 30) }} months</td>
+                <td>{{ (int) round(config('filedrop.report_retention_days') / 30) }} months; longer only while the file is kept after a report, or while a report of child sexual abuse is still to be reviewed</td>
             </tr>
             <tr>
                 <td>Emails and messages you send us</td>
@@ -111,7 +111,7 @@
         The same goes for an interrupted upload: its name, a fingerprint of the chosen files (names, sizes and dates), its key and its token stay in your browser so you can resume it, for {{ (int) config('filedrop.pending_ttl_hours') }} hours at most,
         and are deleted when the upload finishes or you delete it. The encrypted parts already uploaded are deleted if you cancel or do not resume in time.
         When we say the service is anonymous we mean that <strong>no account is needed</strong>: like almost every web service,
-        we keep the IP address in the security log for {{ config('admin.security_log_days', 30) }} days (longer only for files kept after a report).
+        we keep the IP address in the security log for {{ config('admin.security_log_days', 30) }} days (longer only for files kept after a report or with a report of child sexual abuse still to be reviewed).
         We do not use data for advertising or profiling, we do not sell it and we do not install third-party analytics or tracking tools: we only count anonymous daily totals, such as the number of visitors.
         We make no automated decisions that produce legal effects on you.
     </p>

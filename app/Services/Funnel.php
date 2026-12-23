@@ -26,7 +26,7 @@ class Funnel
         'upload_started' => 'Invio partito',
         'upload_done' => 'Invio completato',
         'link_copied' => 'Link copiato o condiviso',
-        'captcha_failed' => 'Anti-bot non caricato',
+        'captcha_failed' => 'Anti-bot non caricato o in errore',
         'upload_error' => 'Errore durante l\'invio',
     ];
 

@@ -53,10 +53,13 @@
 
         removeItem(i) {
             this.items.splice(i, 1);
+            // Possono restare solo file da 0 byte, che non si possono inviare.
+            this.error = this.items.length && this.totalSize() === 0 ? t('I file sono vuoti.') : null;
         },
 
         clearFiles() {
             this.items = [];
+            this.error = null;
             if (this.$refs.input) this.$refs.input.value = '';
         },
 

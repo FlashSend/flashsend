@@ -8,6 +8,7 @@ import { compileFunction } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const JS = fileURLToPath(new URL('../../../public/js/', import.meta.url));
+const VISTE = fileURLToPath(new URL('../../../resources/views/', import.meta.url));
 
 /** Lascia lavorare promesse, flussi e cifratura, senza far passare il tempo dell'orologio finto. */
 export const giro = () => new Promise((r) => setImmediate(r));
@@ -81,8 +82,9 @@ class Orologio {
 /**
  * @param {string[]} script  file di public/js da caricare, nell'ordine
  * @param {object} [server]  vedi server.mjs
+ * @param {{vecchio?: boolean}} [opzioni]  vecchio = browser senza AbortSignal.timeout e AbortSignal.any
  */
-export function browser(script, server = null) {
+export function browser(script, server = null, { vecchio = false } = {}) {
     const orologio = new Orologio();
     const memoria = new Map();
     const eventi = new EventTarget();
@@ -126,7 +128,8 @@ export function browser(script, server = null) {
         clearInterval: (id) => orologio.timer.delete(id),
         fetch: (url, opzioni) => server.fetch(url, opzioni, orologio),
         XMLHttpRequest: server?.XHR(orologio),
-        AbortSignal: {
+        AbortSignal: vecchio ? {} : {
+            any: (segnali) => AbortSignal.any(segnali),
             timeout(ms) {
                 const c = new AbortController();
                 orologio.aggiungi(() => c.abort(new DOMException('scaduto', 'TimeoutError')), ms);
@@ -140,7 +143,24 @@ export function browser(script, server = null) {
         compileFunction(readFileSync(file, 'utf8'), Object.keys(globali), { filename: file })(...Object.values(globali));
     }
 
-    return { window, orologio, memoria, salvati, tornaLaRete: () => eventi.dispatchEvent(new Event('online')) };
+    return { window, globali, orologio, memoria, salvati, tornaLaRete: () => eventi.dispatchEvent(new Event('online')) };
+}
+
+/** Esegue lo script scritto dentro una vista Blade e restituisce il componente Alpine `nome`, senza la pagina intorno. */
+export function componente(vista, nome, b, cfg) {
+    const testo = readFileSync(VISTE + vista, 'utf8');
+    const script = [...testo.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes(`Alpine.data('${nome}'`));
+    const js = script.replace(/@js\([^)]*\)/g, 'null').replace(/\{\{[\s\S]*?\}\}/g, '0');
+    const componenti = {};
+    b.window.FlashSendI18n ??= { t: (k, dati = {}) => k.replace(/:(\w+)/g, (tutto, x) => dati[x] ?? tutto), bytes: String, number: String, date: String };
+    const globali = {
+        ...b.globali,
+        Alpine: { data: (n, fn) => { componenti[n] = fn; } },
+        document: { ...b.globali.document, visibilityState: 'visible', addEventListener: (_, fn) => fn() },
+    };
+    compileFunction(js, Object.keys(globali), { filename: vista })(...Object.values(globali));
+    const c = componenti[nome](cfg);
+    return Object.assign(c, { $nextTick: () => {}, $refs: {} });
 }
 
 export const casuali = (n) => {

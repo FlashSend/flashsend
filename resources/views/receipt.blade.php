@@ -35,7 +35,7 @@
                     <dt class="text-slate-500">{{ __('Scade') }}</dt><dd class="text-slate-200" x-text="field('expires_at')"></dd>
                     <dt class="text-slate-500">{{ __('Limite') }}</dt><dd class="text-slate-200" x-text="limitLabel()"></dd>
                 </dl>
-                <p class="mt-3 text-xs text-slate-500">{{ __('Si aggiorna da sola. Qui vedi solo quante volte e quando è stato scaricato. L\'IP di chi scarica resta solo nel registro di sicurezza, cancellato dopo 30 giorni.') }}</p>
+                <p class="mt-3 text-xs text-slate-500">{{ __('Si aggiorna da sola. Qui vedi solo quante volte e quando è stato scaricato. L\'IP di chi scarica resta solo nel registro di sicurezza, cancellato dopo :days giorni.', ['days' => (int) config('admin.security_log_days')]) }}</p>
             </div>
 
             <p x-show="error" x-text="error" class="mt-4 text-sm text-rose-300"></p>
@@ -64,6 +64,7 @@
                 token: null,
                 status: null,
                 error: null,
+                timer: null,
                 name: t('Il tuo invio'),
 
                 downloaded() {
@@ -86,13 +87,20 @@
                     if (mine) this.name = mine.name;
                     this.state = 'ready';
                     await this.refresh();
-                    setInterval(() => { if (document.visibilityState === 'visible' && !this.status?.gone) this.refresh(); }, 20000);
+                    if (this.status?.gone) return;
+                    this.timer = setInterval(() => { if (document.visibilityState === 'visible') this.refresh(); }, 20000);
+                },
+
+                /** File eliminato o scaduto: non c'è più nulla da aggiornare. */
+                stopIfGone() {
+                    if (this.status?.gone) clearInterval(this.timer);
                 },
 
                 async refresh() {
                     try {
                         this.status = await window.FlashSendHistory.status(this.cfg.base, this.cfg.uuid, this.token);
                         this.error = null;
+                        this.stopIfGone();
                     } catch (e) {
                         this.error = e.message;
                     }
@@ -104,6 +112,7 @@
                         await window.FlashSendHistory.destroy(this.cfg.base, this.cfg.uuid, this.token);
                         window.FlashSendHistory.removeSent(this.cfg.uuid);
                         this.status = { gone: true };
+                        this.stopIfGone();
                     } catch (e) {
                         this.error = e.message;
                     }

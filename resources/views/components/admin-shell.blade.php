@@ -67,7 +67,7 @@
                         {{ \App\Services\TrafficCap::countsDownloads() ? 'Upload e download che non ci stanno' : 'Gli upload che non ci stanno' }} vengono rifiutati dalle {{ $traffic['refused_at']->timezone($S::timezone())->format('H:i') }}.
                     @endif
                     Riparte il {{ $traffic['resets_at']->format('d/m/Y \a\l\l\e H:i') }}.
-                    @if ($active !== 'overview')<a href="{{ route('admin.dashboard') }}" class="font-semibold underline">Gestisci il tetto</a>@endif
+                    @if ($active !== 'overview' && \App\Services\Admin\AdminAccounts::canWrite())<a href="{{ route('admin.dashboard') }}" class="font-semibold underline">Gestisci il tetto</a>@endif
                 </div>
             @endif
             @if (session('status'))

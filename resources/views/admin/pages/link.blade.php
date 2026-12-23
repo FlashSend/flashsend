@@ -75,6 +75,7 @@
         </section>
     @endif
 
+    @if (\App\Services\Admin\AdminAccounts::canWrite())
     <section class="{{ $card }} space-y-4">
         <h2 class="font-semibold text-white">Azioni</h2>
         @if ($t && ! $t->isHeld())
@@ -125,6 +126,7 @@
             </div>
         @endif
     </section>
+    @endif
 
     @if ($reports->isNotEmpty())
         <section class="{{ $card }}">
@@ -144,7 +146,7 @@
 
     <section class="{{ $card }}">
         <h2 class="font-semibold text-white">Attività</h2>
-        <p class="mt-1 text-xs text-slate-400">Dal log di sicurezza: ultimi 200 eventi{{ $t?->isHeld() ? ', conservati finché dura la quarantena' : ', cancellati dopo '.SecurityLog::days().' giorni' }}.</p>
+        <p class="mt-1 text-xs text-slate-400">Dal log di sicurezza: ultimi 200 eventi{{ $t?->isHeld() ? ', conservati finché dura la quarantena' : ($t?->hasOpenMinorsReport() ? ', conservati finché la segnalazione è da esaminare' : ', cancellati dopo '.SecurityLog::days().' giorni') }}.</p>
         <div class="mt-3 overflow-x-auto">
             <table class="w-full text-left text-sm">
                 <thead class="text-xs text-slate-400"><tr><th class="py-2 pr-4 font-medium">Quando</th><th class="py-2 pr-4 font-medium">Evento</th><th class="py-2 font-medium">IP</th></tr></thead>

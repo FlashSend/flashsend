@@ -150,7 +150,6 @@
             <script defer src="{{ asset('js/captcha.js') }}?v={{ filemtime(public_path('js/captcha.js')) }}"></script>
         @endif
         <script defer src="{{ asset('js/filedrop-crypto.js') }}?v={{ filemtime(public_path('js/filedrop-crypto.js')) }}"></script>
-        <script defer src="{{ asset('js/picker.js') }}?v={{ filemtime(public_path('js/picker.js')) }}"></script>
         <script defer src="{{ asset('js/history.js') }}?v={{ filemtime(public_path('js/history.js')) }}"></script>
     @endpush
 
@@ -188,7 +187,7 @@
                 },
 
                 init() {
-                    this.captcha = window.FlashSendCaptcha(this.$refs.captcha, this.cfg.captchaUrl, 'request');
+                    this.captcha = window.FlashSendCaptcha?.(this.$refs.captcha, this.cfg.captchaUrl, 'request');
                     this.mine = window.FlashSendHistory.requests();
                 },
 

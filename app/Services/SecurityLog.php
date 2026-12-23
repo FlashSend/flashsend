@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Transfer;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -79,11 +80,12 @@ class SecurityLog
     {
         $this->ensureTable();
 
-        // Le righe dei transfer conservati per le autorità restano finché dura la conservazione.
+        // Le righe dei transfer conservati per le autorità, o con una segnalazione per abusi su minori ancora da
+        // esaminare, restano finché dura la conservazione o l'esame.
         return DB::table('security_log')
             ->where('created_at', '<', now()->subDays(self::days()))
             ->where(fn ($q) => $q->whereNull('transfer_uuid')
-                ->orWhereNotIn('transfer_uuid', DB::table('transfers')->whereNotNull('held_at')->select('uuid')))
+                ->orWhereNotIn('transfer_uuid', Transfer::query()->toPreserve()->select('uuid')))
             ->delete();
     }
 

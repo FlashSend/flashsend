@@ -92,3 +92,18 @@ test('HTML e SVG non si aprono mai nel sito', () => {
     }
     assert.equal(B.previewKind(B.previewType('foto.JPG', '')), 'image');
 });
+
+test('i nomi non possono nascondere la vera estensione con caratteri invisibili', () => {
+    assert.equal(B.cleanPath('fattura\u202efdp.exe'), 'fatturafdp.exe');
+    for (const c of ['\u0000', '\u007f', '\u009f', '\u061c', '\u200e', '\u200f', '\u202a', '\u202e', '\u2066', '\u2069']) {
+        assert.equal(B.cleanPath(`a${c}b/c${c}.txt`), 'ab/c.txt', c.codePointAt(0).toString(16));
+    }
+    assert.equal(B.cleanPath('.\u202e./.\u200e/x'), 'x', 'tolti i caratteri non deve restare ".."');
+    assert.equal(B.cleanPath('é/日本/😀 a.txt'), 'é/日本/😀 a.txt');
+});
+
+test('anteprima: il tipo si ricava solo da una vera estensione', () => {
+    for (const nome of ['pdf', 'png', 'cartella.v2/pdf', '', undefined]) assert.equal(B.previewType(nome, ''), null, String(nome));
+    assert.equal(B.previewType('a.b/foto.PNG', ''), 'image/png');
+    assert.equal(B.previewType('pdf', 'application/pdf'), 'application/pdf');
+});

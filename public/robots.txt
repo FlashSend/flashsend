@@ -1,5 +1,7 @@
 User-agent: *
 Disallow: /api/
 Disallow: /t/
+Disallow: /r/
+Disallow: /ricevuta/
 
 Sitemap: https://flashsend.it/sitemap.xml

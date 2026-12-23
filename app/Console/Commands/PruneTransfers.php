@@ -81,7 +81,7 @@ class PruneTransfers extends Command
 
         // Segnalazioni più vecchie del periodo di conservazione (vedi Privacy).
         $reports = \App\Models\AbuseReport::where('created_at', '<', now()->subDays((int) config('filedrop.report_retention_days')))
-            ->whereNotIn('transfer_uuid', Transfer::query()->whereNotNull('held_at')->select('uuid'));
+            ->whereNotIn('transfer_uuid', Transfer::query()->toPreserve()->select('uuid'));
         $oldReports = $dryRun ? $reports->count() : $reports->delete();
         if ($oldReports > 0) {
             $this->line(sprintf('%s %d segnalazioni vecchie.', $dryRun ? 'Da eliminare:' : 'Eliminate:', $oldReports));

@@ -1,5 +1,6 @@
 @php
     use App\Services\Admin\TransferTable;
+    $canWrite = \App\Services\Admin\AdminAccounts::canWrite();
     $tz = \App\Services\SiteStats::timezone();
     $date = fn ($d) => $d ? \Illuminate\Support\Carbon::parse($d)->timezone($tz)->format('d/m/Y H:i') : '–';
     $params = fn (array $change) => array_filter($change + ['filtro' => $filter === 'tutti' ? null : $filter, 'cerca' => $search ?: null, 'ordina' => $sort, 'verso' => $ascending ? 'su' : null]);
@@ -40,17 +41,19 @@
             </div>
             <p class="mt-3 text-xs text-slate-400">Restano in elenco per {{ config('filedrop.deleted_history_days') }} giorni.</p>
         @else
+            @if ($canWrite)
             <form id="bulk" method="POST" action="{{ route('admin.links.bulk', $params([])) }}" data-bulk class="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-ink-800 px-3 py-2 text-xs text-slate-300">@csrf
                 <label class="flex items-center gap-2"><input type="checkbox" data-select-all> Seleziona la pagina</label>
                 <span><strong data-count class="tabnum text-white">0</strong> selezionati</span>
                 <button name="action" value="disable" disabled data-confirm="Disattivare i :n link selezionati? Si possono riattivare fino alla scadenza." class="rounded-lg border border-white/10 px-3 py-1.5 font-semibold transition hover:bg-white/5 disabled:opacity-40">Disattiva</button>
                 <button name="action" value="delete" disabled data-danger data-confirm="Cancellare i :n link selezionati e i loro file da R2? Non si può annullare. Quelli in quarantena vengono saltati." class="rounded-lg bg-rose-500 px-3 py-1.5 font-semibold text-white transition hover:bg-rose-400 disabled:opacity-40">Cancella</button>
             </form>
+            @endif
             <div class="mt-2 overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="text-xs text-slate-400">
                         <tr>
-                            <th class="w-8 py-2"><span class="sr-only">Seleziona</span></th>
+                            @if ($canWrite)<th class="w-8 py-2"><span class="sr-only">Seleziona</span></th>@endif
                             <th class="py-2 pr-4 font-medium">Link</th>
                             <th class="py-2 pr-4 font-medium">Stato</th>
                             @foreach ($columns as $key => $label)
@@ -64,7 +67,7 @@
                         @forelse ($links as $t)
                             @php [$state, $color] = $t->adminState(); @endphp
                             <tr class="hover:bg-white/[0.02]">
-                                <td class="py-2"><input type="checkbox" form="bulk" name="uuids[]" value="{{ $t->uuid }}" data-select aria-label="Seleziona {{ $t->uuid }}"></td>
+                                @if ($canWrite)<td class="py-2"><input type="checkbox" form="bulk" name="uuids[]" value="{{ $t->uuid }}" data-select aria-label="Seleziona {{ $t->uuid }}"></td>@endif
                                 <td class="py-2 pr-4 font-mono text-xs"><a href="{{ route('admin.links.show', $t->uuid) }}" class="text-indigo-300 hover:text-indigo-200">{{ $t->uuid }}</a></td>
                                 <td class="py-2 pr-4">
                                     <span class="flex flex-wrap gap-1">
@@ -82,7 +85,7 @@
                                 <td class="tabnum whitespace-nowrap py-2 text-slate-300">{{ $t->download_count }}{{ $t->max_downloads ? ' / '.$t->max_downloads : '' }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="py-6 text-slate-400">Nessun link{{ $filter !== 'tutti' || $search !== '' ? ' con questi filtri' : '' }}.</td></tr>
+                            <tr><td colspan="{{ $canWrite ? 7 : 6 }}" class="py-6 text-slate-400">Nessun link{{ $filter !== 'tutti' || $search !== '' ? ' con questi filtri' : '' }}.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

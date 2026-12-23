@@ -1,9 +1,11 @@
 @php
+    $canWrite = \App\Services\Admin\AdminAccounts::canWrite();
     $tz = \App\Services\SiteStats::timezone();
     $card = 'rounded-2xl border border-white/10 bg-ink-900 p-5';
     $field = 'mt-1 block rounded-lg border border-white/10 bg-ink-800 px-3 py-1.5 text-sm text-white outline-none focus:border-indigo-400';
 @endphp
 <x-admin-shell active="bans" title="IP bloccati" :reports-open="$reportsOpen" :traffic="$trafficStatus">
+    @if ($canWrite)
     <section class="{{ $card }}">
         <h2 class="font-semibold text-white">Aggiungi un blocco</h2>
         <form method="POST" action="{{ route('admin.bans.store') }}" class="mt-3 flex flex-wrap items-end gap-3 text-xs text-slate-300">@csrf
@@ -16,6 +18,7 @@
         </form>
         <p class="mt-3 text-xs text-slate-400">Impedisce i nuovi caricamenti, non i download. Un indirizzo IPv6 viene bloccato con tutta la sua rete /64.</p>
     </section>
+    @endif
     <section class="{{ $card }}">
         <h2 class="font-semibold text-white">Blocchi attivi ({{ $bans->total() }})</h2>
         <div class="mt-3 overflow-x-auto">
@@ -28,7 +31,7 @@
                             <td class="py-2 pr-4 text-slate-300">{{ $ban->reason ?: '–' }}</td>
                             <td class="tabnum whitespace-nowrap py-2 pr-4 text-slate-300">{{ $ban->created_at?->timezone($tz)->format('d/m/Y H:i') }}</td>
                             <td class="tabnum whitespace-nowrap py-2 pr-4 text-slate-300">{{ $ban->expires_at?->timezone($tz)->format('d/m/Y H:i') ?? 'mai' }}</td>
-                            <td class="py-2"><x-admin-action :action="route('admin.bans.destroy', $ban)" label="Sblocca" class="justify-end" /></td>
+                            <td class="py-2">@if ($canWrite)<x-admin-action :action="route('admin.bans.destroy', $ban)" label="Sblocca" class="justify-end" />@endif</td>
                         </tr>
                     @empty
                         <tr><td colspan="5" class="py-6 text-slate-400">Nessun blocco attivo.</td></tr>

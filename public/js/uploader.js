@@ -42,6 +42,24 @@
     const STALL_ALL = 90_000;     // nessun byte da nessuna parte: si ricomincia da ciò che è su R2
     const STALL_PART = 180_000;   // una parte ferma mentre le altre avanzano: si riprova solo quella
 
+    /**
+     * Segnale che scatta dopo `ms` (errore TimeoutError) oppure quando scatta `cancel`, se c'è.
+     * clear() va chiamata a risposta ricevuta.
+     */
+    function deadline(cancel, ms) {
+        if (AbortSignal.timeout && (!cancel || AbortSignal.any)) {
+            const timeout = AbortSignal.timeout(ms);
+            return { signal: cancel ? AbortSignal.any([cancel, timeout]) : timeout, clear() {} };
+        }
+        // Browser meno recenti
+        const c = new AbortController();
+        const stop = () => c.abort(cancel.reason);
+        const timer = setTimeout(() => c.abort(new DOMException('', 'TimeoutError')), ms);
+        if (cancel?.aborted) stop();
+        cancel?.addEventListener('abort', stop, { once: true });
+        return { signal: c.signal, clear() { clearTimeout(timer); cancel?.removeEventListener('abort', stop); } };
+    }
+
     class FileDropUploader {
         /**
          * @param {object} opts
@@ -63,6 +81,7 @@
             this.onSession = onSession;
 
             this.cancelled = false;
+            this.apiController = new AbortController(); // "Annulla" ferma anche le richieste al nostro server
             this.paused = false;       // pausa chiesta dall'utente (o da un limite del server)
             this.wake = null;          // sveglia chi aspetta in waitToResume()
             this.etags = new Map();    // partNumber → ETag delle parti già su R2
@@ -99,7 +118,7 @@
             const wrappedKey = request ? await crypto.wrapKeyFor(request.publicKey, keyB64) : null;
 
             // La chiave NON è mai nel corpo delle richieste: solo dimensione e metadati già cifrati.
-            const init = await this.api(this.endpoints.init, {
+            const init = await this.create({
                 size_bytes: file.size,
                 encrypted_meta: encryptedMeta,
                 expiry_days: expiryDays,
@@ -115,6 +134,29 @@
             this.onSession({ uuid: init.uuid, token: init.upload_token, key: keyB64, resumeUntil: init.resume_until });
 
             return this.transfer(key, keyB64, false);
+        }
+
+        /**
+         * Crea il transfer sul server. Con "Annulla" chi aspetta è liberato subito, ma la richiesta non si interrompe:
+         * il server potrebbe aver già riservato lo spazio, e solo la risposta dice quale transfer eliminare.
+         */
+        async create(body) {
+            if (this.cancelled) throw new UploadCancelled();
+            const { signal } = this.apiController;
+            const request = this.api(this.endpoints.init, body);
+            const cancelled = new Promise((_, reject) => {
+                signal.addEventListener('abort', () => reject(new UploadCancelled()), { once: true });
+            });
+            try {
+                return await Promise.race([request, cancelled]);
+            } catch (err) {
+                if (!this.cancelled) throw err;
+                request.then((init) => {
+                    this.session = { uuid: init.uuid, token: init.upload_token, chunkSize: 0, parts: 0 };
+                    return this.abortRemote();
+                }).catch(() => {});
+                throw new UploadCancelled();
+            }
         }
 
         /**
@@ -245,6 +287,7 @@
         async cancel() {
             if (this.cancelled) return;
             this.cancelled = true;
+            this.apiController.abort();
             this.abortInflight();
             this.wake?.();
         }
@@ -429,18 +472,31 @@
         }
 
         async api(url, body) {
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                body: JSON.stringify(body),
-                // La chiusura no: può richiedere tempo e a metà non va ripetuta.
-                signal: url.endsWith('/complete') ? undefined : AbortSignal.timeout?.(API_TIMEOUT),
-            }).catch((err) => {
+            // "Annulla" non interrompe la creazione (vedi create), la chiusura e l'annullamento stesso.
+            const stoppable = url !== this.endpoints.init && !/\/(complete|abort)$/.test(url);
+            // La chiusura non ha nemmeno un tempo massimo: può richiedere tempo e a metà non va ripetuta.
+            const limit = url.endsWith('/complete') ? null : deadline(stoppable ? this.apiController.signal : null, API_TIMEOUT);
+            let res;
+            let data;
+            try {
+                res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify(body),
+                    signal: limit?.signal,
+                });
+                if (res.status === 204) return null;
+                data = await res.json().catch((err) => {
+                    if (limit?.signal.aborted) throw err; // interrotta a metà risposta
+                    return {};
+                });
+            } catch (err) {
+                if (stoppable && this.cancelled) throw new UploadCancelled();
                 // Il testo dell'errore del browser è tecnico e in inglese.
                 throw err?.name === 'TimeoutError' ? new Error(t('Il server non risponde. Riprova.')) : err;
-            });
-            if (res.status === 204) return null;
-            const data = await res.json().catch(() => ({}));
+            } finally {
+                limit?.clear();
+            }
             if (!res.ok) {
                 const first = data.errors ? Object.values(data.errors)[0]?.[0] : null;
                 // Il tetto di traffico del sito arriva come 429 con code "traffic_limit".

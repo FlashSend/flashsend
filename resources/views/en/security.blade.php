@@ -65,7 +65,7 @@
                     <li>expiry, number of downloads and when they happened</li>
                     <li>when the file was uploaded and deleted: these two dates are kept for {{ config('filedrop.deleted_history_days') }} days after deletion</li>
                     <li>whether there is a password and a download limit. The password reaches the server, protected by HTTPS, only to be checked: we store a hash of it, never the text</li>
-                    <li>the IP address, for anti-abuse limits and in the security log, normally deleted after 30 days (see the <a href="{{ route('legal.privacy') }}" class="underline">privacy policy</a>)</li>
+                    <li>the IP address, for anti-abuse limits and in the security log, normally deleted after {{ (int) config('admin.security_log_days') }} days (see the <a href="{{ route('legal.privacy') }}" class="underline">privacy policy</a>)</li>
                     <li>how many different visitors arrive each day: the code derived from the IP is deleted at the end of the day and only the number remains</li>
                 </ul>
             </div>
@@ -73,7 +73,7 @@
 
         <h2 class="mt-10 text-xl font-bold text-white">3. How the encryption works</h2>
         <ul class="mt-3 list-disc space-y-2 pl-5">
-            <li><strong class="text-white">AES-256-GCM</strong>, in 50 MB blocks. Every block has a random initialization vector and an authentication tag:
+            <li><strong class="text-white">AES-256-GCM</strong>, in {{ (int) round(config('filedrop.chunk_size_bytes') / 1048576) }} MB blocks. Every block has a random initialization vector and an authentication tag:
                 if someone modifies, reorders or truncates the file, decryption fails instead of returning wrong data.</li>
             <li>Name, type and file list are encrypted with the same key, separately from the content.</li>
             <li>Several files and folders are joined in the browser and put back together (also as a ZIP) in the recipient's browser.</li>
@@ -159,7 +159,7 @@
             <li><strong class="text-white">Pause and resume</strong>: whoever pauses a download holds an encrypted permit, valid for that file only and for {{ (int) config('filedrop.download_resume_hours') }} hours at most, to continue without entering the password again
                 and without counting another download. To resume an upload after closing the page, the transfer's key and code stay in your browser until it is finished,
                 for {{ (int) config('filedrop.pending_ttl_hours') }} hours at most; the key never reaches us. On a shared computer, use a private window.</li>
-            <li><strong class="text-white">Executable file warning</strong>: if a transfer contains programs or scripts (.exe, .msi, .bat, .apk, .js…),
+            <li><strong class="text-white">Executable file warning</strong>: if a transfer contains files that can run code (programs and scripts such as .exe, .msi, .bat, .apk and .js, Office documents with macros, web pages…),
                 the download page shows a red warning before you open them.</li>
             <li><strong class="text-white">Anti-abuse limits</strong>: {{ (int) round(config('filedrop.max_size_bytes') / 1073741824) }} GB per transfer, {{ (int) round(config('filedrop.daily_upload_limit_per_ip_bytes') / 1073741824) }} GB per day per IP address and {{ \App\Services\TrafficCap::label() }}
                 across the whole site, {{ \App\Services\TrafficCap::countsDownloads() ? 'downloads included' : 'while downloads have no cap' }}. When the cap is close, the upload page says so before you start. Once the cap is reached, the site says when you can try again. Each connection can report a link only once.

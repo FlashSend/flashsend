@@ -71,7 +71,7 @@
                 <td>Registro di sicurezza: indirizzo IP completo, data e ora, tipo di evento (upload, download, password errata, blocchi, segnalazioni, accessi all'area di gestione) e identificativo del transfer. <strong>Mai</strong> chiavi, nomi o contenuto dei file</td>
                 <td>Sicurezza del servizio, prevenzione e accertamento di abusi, richieste delle autorità</td>
                 <td>Legittimo interesse alla sicurezza (art. 6.1.f) e obblighi di legge (art. 6.1.c)</td>
-                <td>{{ config('admin.security_log_days', 30) }} giorni, poi cancellati in automatico; quelli relativi a un file conservato dopo una segnalazione restano finché dura la conservazione. Accessibili solo al gestore e alle persone da lui autorizzate (vedi sotto)</td>
+                <td>{{ config('admin.security_log_days', 30) }} giorni, poi cancellati in automatico; quelli relativi a un file conservato dopo una segnalazione restano finché dura la conservazione, e con una segnalazione per abusi su minori ancora da esaminare finché non l'abbiamo esaminata. Accessibili solo al gestore e alle persone da lui autorizzate (vedi sotto)</td>
             </tr>
             <tr>
                 <td>Registro delle azioni nell'area di gestione: chi ha agito (il gestore o una persona autorizzata), azione, data, esito e identificativo del transfer interessato</td>
@@ -95,7 +95,7 @@
                 <td>Segnalazioni di abuso: motivo, descrizione, email (facoltativa), hash dell'IP di chi segnala</td>
                 <td>Gestire le segnalazioni (Digital Services Act) ed evitare segnalazioni ripetute</td>
                 <td>Obbligo di legge (art. 6.1.c) e legittimo interesse (art. 6.1.f)</td>
-                <td>{{ (int) round(config('filedrop.report_retention_days') / 30) }} mesi</td>
+                <td>{{ (int) round(config('filedrop.report_retention_days') / 30) }} mesi; di più solo se il file è conservato dopo una segnalazione, finché dura la conservazione, o se la segnalazione riguarda abusi su minori ed è ancora da esaminare</td>
             </tr>
             <tr>
                 <td>Email e messaggi che ci invii</td>
@@ -111,7 +111,7 @@
         Lo stesso vale per un invio interrotto: nome, impronta dei file scelti (nomi, dimensioni e date), chiave e token restano nel tuo browser per poterlo riprendere, al massimo {{ (int) config('filedrop.pending_ttl_hours') }} ore,
         e si cancellano quando l'invio finisce o lo elimini. Le parti cifrate già caricate vengono eliminate se annulli o se non riprendi in tempo.
         Quando diciamo che il servizio è anonimo intendiamo che <strong>non serve un account</strong>: come quasi tutti i servizi web,
-        conserviamo l'indirizzo IP nel registro di sicurezza per {{ config('admin.security_log_days', 30) }} giorni (di più solo per i file conservati dopo una segnalazione).
+        conserviamo l'indirizzo IP nel registro di sicurezza per {{ config('admin.security_log_days', 30) }} giorni (di più solo per i file conservati dopo una segnalazione o con una segnalazione per abusi su minori da esaminare).
         Non usiamo i dati per pubblicità o profilazione, non li vendiamo e non installiamo strumenti di statistica di terzi o di tracciamento: contiamo solo totali giornalieri anonimi, come il numero di visitatori.
         Non prendiamo decisioni automatizzate che producono effetti giuridici su di te.
     </p>

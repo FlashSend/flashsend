@@ -2,9 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\AbuseReport;
+use App\Models\Feedback;
+use App\Models\Transfer;
+use App\Services\BanList;
+use App\Services\SecurityLog;
 use App\Services\Totp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Altri amministratori: link monouso, 2FA proprio, nome nel registro, accesso revocabile, permessi. */
@@ -185,5 +191,85 @@ class AdminUsersTest extends TestCase
         $this->post($this->base.'/amministratori', ['username' => 'titolare', 'role' => 'full'])->assertSessionHasErrors('username');
         $this->post($this->base.'/amministratori', ['username' => 'a b', 'role' => 'full'])->assertSessionHasErrors('username');
         $this->post($this->base.'/amministratori', ['username' => 'collega', 'role' => 'superuser'])->assertSessionHasErrors('role');
+    }
+
+    /** Un link di ogni tipo, un blocco, un feedback e un lavoro fallito: ogni pagina ha qualcosa su cui agire. */
+    private function seedEverything(): array
+    {
+        $make = function (array $data) {
+            $t = new Transfer;
+            $t->forceFill($data + ['object_key' => 'transfers/7d/'.uniqid(), 'size_bytes' => 1000, 'is_encrypted' => true, 'chunk_size_bytes' => 1000,
+                'parts_count' => 1, 'encrypted_meta' => 'AbC', 'upload_token_hash' => str_repeat('a', 64), 'expires_at' => now()->addDays(7)])->save();
+
+            return $t->uuid;
+        };
+        $links = [
+            'reported' => $make(['status' => 'ready', 'completed_at' => now()]),
+            'held' => $make(['status' => 'ready', 'completed_at' => now(), 'disabled_at' => now(), 'disabled_reason' => 'x', 'held_at' => now(), 'held_object_key' => 'quarantine/x/payload.enc']),
+            'disabled' => $make(['status' => 'ready', 'completed_at' => now(), 'disabled_at' => now(), 'disabled_reason' => 'x']),
+            'uploading' => $make(['status' => 'uploading', 'r2_upload_id' => 'up-1']),
+        ];
+        foreach (['reported', 'held'] as $k) {
+            AbuseReport::query()->forceCreate(['transfer_uuid' => $links[$k], 'reason' => 'malware', 'status' => 'open', 'reporter_ip_hash' => str_repeat('b', 64)]);
+        }
+        app(SecurityLog::class)->record('download', '203.0.113.50', $links['reported']);
+        app(BanList::class)->add('198.51.100.0/24', 'prova', 30);
+        Feedback::query()->forceCreate(['positive' => true, 'context' => 'send']);
+        DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'x', 'failed_at' => now()]);
+        config(['admin.funnel' => true]);
+
+        return $links;
+    }
+
+    /** @return array<string, string> percorso => HTML di tutte le pagine admin */
+    private function adminPages(array $links): array
+    {
+        $paths = ['', '/live', '/statistiche', '/costi', '/log', '/link', '/segnalazioni', '/ip-bloccati', '/feedback?vista=tutti', '/registro',
+            ...array_map(fn ($uuid) => '/link/'.$uuid, array_values($links))];
+
+        return array_combine($paths, array_map(fn ($p) => $this->get($this->base.$p)->assertOk()->getContent(), $paths));
+    }
+
+    /** Indirizzi a cui la pagina può mandare una POST, più i download delle prove. */
+    private function actionsIn(string $html): array
+    {
+        preg_match_all('#<form[^>]*method="POST"[^>]*action="([^"]+)"|formaction="([^"]+)"|href="([^"]+/(?:pacchetto|copia-cifrata))"#', $html, $m, PREG_SET_ORDER);
+
+        return array_values(array_unique(array_map(fn ($x) => parse_url(end($x), PHP_URL_PATH), $m)));
+    }
+
+    public function test_readonly_sees_no_action_it_cannot_do(): void
+    {
+        $secret = $this->activate($this->invite('readonly'));
+        $links = $this->seedEverything();
+        $allowed = '#/(logout|avanzamento)$#';
+
+        // Il titolare le vede: serve a sapere che la ricerca le trova davvero.
+        $this->loginOwner();
+        $owner = array_unique(array_merge(...array_values(array_map($this->actionsIn(...), $this->adminPages($links)))));
+        foreach (['traffico/tetto', 'traffico/azzera', 'r2/orfani', 'code/riprova', 'passi/cancella', 'ip-bloccati', 'sblocca', 'feedback/gestiti', '/link', 'quarantena', 'disattiva',
+            'riattiva', 'falso-positivo', 'chiudi', 'banna', 'elimina', 'pacchetto', 'copia-cifrata', 'avanzamento'] as $action) {
+            $this->assertNotEmpty(array_filter($owner, fn ($a) => str_ends_with($a, $action)), $action);
+        }
+        $this->logout();
+
+        $this->loginCollega($secret)->assertRedirect($this->base);
+        $pages = $this->adminPages($links);
+        foreach ($pages as $path => $html) {
+            $this->assertSame([], array_values(preg_grep($allowed, $this->actionsIn($html), PREG_GREP_INVERT)), $path);
+            $this->assertStringNotContainsString('data-select', $html, $path);
+        }
+        $this->assertStringContainsString("/link/{$links['uploading']}/avanzamento", $pages['/link']);
+        $this->assertStringContainsString("/link/{$links['uploading']}/avanzamento", $pages['/link/'.$links['uploading']]);
+        $this->assertStringContainsString('/logout', $pages['']);
+
+        // Nascondere non basta: il server continua a rifiutare tutto.
+        foreach ($owner as $path) {
+            if (preg_match($allowed, $path)) {
+                continue;
+            }
+            $response = preg_match('#/(pacchetto|copia-cifrata)$#', $path) ? $this->get($path) : $this->post($path, ['confirm' => '1']);
+            $this->assertSame(403, $response->getStatusCode(), $path);
+        }
     }
 }

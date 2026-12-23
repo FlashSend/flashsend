@@ -85,7 +85,7 @@
     <div class="{{ $card }} sm:col-span-2 xl:col-span-4">
         <div class="flex items-center justify-between gap-3">
             <p class="{{ $muted }}">Stato del sistema</p>
-            @if ($failedJobs > 0)
+            @if ($failedJobs > 0 && \App\Services\Admin\AdminAccounts::canWrite())
                 <x-admin-action :action="route('admin.jobs.retry')" :label="'Riprova '.$failedJobs.($failedJobs === 1 ? ' fallita' : ' fallite')" />
             @endif
         </div>
@@ -93,7 +93,7 @@
             @foreach ($health as $name => $check)
                 <li class="flex items-center gap-2">
                     <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full {{ $check['ok'] ? 'bg-emerald-400' : 'bg-rose-500' }}"></span>
-                    <span class="text-slate-200">{{ $names[$name] }}</span>
+                    <span class="text-slate-200">{{ $names[$name] ?? $name }}</span>
                     <span class="text-xs {{ $check['ok'] ? 'text-slate-400' : 'text-rose-300' }}">{{ $check['ok'] ? '' : 'errore: ' }}{{ $check['info'] }}</span>
                 </li>
             @endforeach

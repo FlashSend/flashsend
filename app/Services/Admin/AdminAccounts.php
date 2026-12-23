@@ -55,6 +55,12 @@ class AdminAccounts
         return (self::current($request)['id'] ?? null) === self::OWNER;
     }
 
+    /** Può modificare qualcosa? Nelle viste nasconde ciò che il middleware AdminAuth rifiuta agli account "readonly". */
+    public static function canWrite(?Request $request = null): bool
+    {
+        return (self::current($request)['role'] ?? 'readonly') !== 'readonly';
+    }
+
     public static function find(int $id): ?object
     {
         return DB::table('admin_users')->where('id', $id)->first();

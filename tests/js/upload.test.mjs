@@ -6,8 +6,8 @@ import { Server, BLOCCO } from './supporto/server.mjs';
 
 const OPZIONI = { expiryDays: 3 };
 
-function prepara({ size = 5500, server = new Server(), dati = casuali(size), ...altro } = {}) {
-    const b = browser(['filedrop-crypto.js', 'uploader.js'], server);
+function prepara({ size = 5500, server = new Server(), dati = casuali(size), vecchio = false, ...altro } = {}) {
+    const b = browser(['filedrop-crypto.js', 'uploader.js'], server, { vecchio });
     const fasi = [];
     let sessione = null;
     const u = new b.window.FileDropUploader({
@@ -273,4 +273,56 @@ test('file spostato o cancellato durante l\'invio: errore chiaro', async () => {
     p.u.file = { size: 5500, name: 'x', type: '', lastModified: 0, slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException('', 'NotReadableError')) }) };
     await assert.rejects(p.u.start(OPZIONI), /non si può più leggere/);
     assert.equal(p.server.annullato, true);
+});
+
+test('Annulla mentre il server non risponde: si ferma subito, anche nei browser meno recenti', async () => {
+    for (const vecchio of [false, true]) {
+        const server = new Server();
+        server.guastoApi = (a) => (a === 'presign-part' ? 'muto' : undefined);
+        const p = prepara({ server, vecchio });
+        const fine = assert.rejects(p.u.start(OPZIONI), { name: 'AbortError' });
+        await finche(() => server.conta('presign-part') === 3);
+        p.u.cancel();
+        await entro(fine); // l'orologio è fermo: non è il tempo massimo a sbloccarlo
+        assert.equal(server.annullato, true);
+    }
+});
+
+test('senza AbortSignal.timeout una richiesta muta ha comunque un tempo massimo', async () => {
+    const server = new Server();
+    let mute = 1;
+    server.guastoApi = (a) => (a === 'presign-part' && mute-- > 0 ? 'muto' : undefined);
+    const p = prepara({ server, vecchio: true, size: 500 });
+    const { shareUrl } = await p.orologio.finoA(p.u.start(OPZIONI));
+    await controllaArrivato(p, shareUrl);
+});
+
+test('Annulla durante la creazione: chi aspetta è libero subito, e il transfer appena creato si elimina', async () => {
+    const p = prepara();
+    const fetchVero = p.server.fetch.bind(p.server);
+    let rispondi;
+    p.server.fetch = async (url, o, orologio) => {
+        if (url.endsWith('/init')) await new Promise((r) => { rispondi = r; });
+        return fetchVero(url, o, orologio);
+    };
+    const fine = assert.rejects(p.u.start(OPZIONI), { name: 'AbortError' });
+    await finche(() => rispondi);
+    p.u.cancel();
+    await entro(fine);
+    assert.equal(p.server.annullato, false);
+    rispondi();
+    await finche(() => p.server.annullato);
+    assert.deepEqual(p.server.corpo('abort'), { upload_token: 'gettone' });
+    assert.equal(p.server.invii.length, 0);
+});
+
+test('Annulla durante la chiusura: non la interrompe a metà', async () => {
+    const p = prepara({ size: 500 });
+    const fetchVero = p.server.fetch.bind(p.server);
+    p.server.fetch = (url, o, orologio) => {
+        if (url.endsWith('/complete')) { p.u.cancel(); assert.equal(o.signal, undefined); }
+        return fetchVero(url, o, orologio);
+    };
+    await controllaArrivato(p, (await p.u.start(OPZIONI)).shareUrl);
+    assert.equal(p.server.annullato, false);
 });

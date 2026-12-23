@@ -115,7 +115,8 @@
                 timer: null,
 
                 get uploadUrl() {
-                    return `${this.cfg.uploadBase}#k=${this.keys?.k}&pk=${this.keys?.pk}`;
+                    if (!this.keys) return '';
+                    return `${this.cfg.uploadBase}#k=${this.keys.k}&pk=${this.keys.pk}`;
                 },
 
                 statusLabel() {
@@ -198,7 +199,7 @@
                         const meta = await C.decryptMeta(await C.importKey(keyB64), item.encrypted_meta);
                         const files = window.FileDropBundle.filesOf(meta);
                         return (this.cache[item.uuid] = {
-                            name: meta.name,
+                            name: window.FileDropBundle.cleanPath(meta.name).split('/').pop(),
                             from: meta.from || null,
                             note: meta.note || null,
                             count: files ? files.length : 1,

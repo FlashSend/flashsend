@@ -7,8 +7,11 @@ use App\Models\AbuseReport;
 use App\Models\Transfer;
 use App\Services\AbuseGuard;
 use App\Services\R2Multipart;
+use App\Services\SecurityLog;
+use App\Services\SiteStats;
 use App\Services\StorageBrake;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -245,6 +248,58 @@ class MinorsReportTest extends TestCase
     {
         foreach (['it' => 'mettiamo subito al sicuro la copia cifrata', 'en' => 'we immediately set aside the encrypted copy'] as $locale => $text) {
             $this->withHeader('Accept-Language', $locale)->get(route('legal.abuse'))->assertOk()->assertSee($text);
+        }
+    }
+
+    public function test_logs_and_report_are_kept_until_the_report_is_reviewed(): void
+    {
+        config(['admin.security_log_days' => 30, 'filedrop.report_retention_days' => 60]);
+        $t = $this->reported();
+        $other = $this->reported('copyright');
+        $this->artisan('app:preserve-held-transfers')->assertSuccessful();
+        $rows = fn (Transfer $x) => DB::table('security_log')->where('transfer_uuid', $x->uuid)->count();
+        $before = $rows($t);
+        $this->assertGreaterThan(0, $before);
+        $this->assertGreaterThan(0, $rows($other));
+
+        $this->travel(61)->days();
+        app(SecurityLog::class)->prune();
+        $this->artisan('app:prune-transfers')->assertSuccessful();
+
+        $this->assertNull($t->fresh()->held_at);
+        $this->assertSame([$before, 0], [$rows($t), $rows($other)]);
+        $this->assertSame([$t->uuid], AbuseReport::query()->pluck('transfer_uuid')->all());
+
+        // Il log non annuncia una data di cancellazione che non vale.
+        $this->login();
+        $page = $this->get("{$this->base}/log?log_transfer={$t->uuid}")->assertOk()->getContent();
+        $this->assertSame($before, substr_count($page, 'segnalazione da esaminare</td>'));
+        $this->get("{$this->base}/link/{$t->uuid}")->assertOk()->assertSee('conservati finché la segnalazione è da esaminare');
+
+        // Infondata: valgono di nuovo i tempi normali.
+        $this->post("{$this->base}/link/{$t->uuid}/falso-positivo", ['confirm' => '1'])->assertRedirect();
+        app(SecurityLog::class)->prune();
+        $this->artisan('app:prune-transfers')->assertSuccessful();
+        $this->assertSame(0, DB::table('security_log')->where('transfer_uuid', $t->uuid)->where('created_at', '<', now()->subDays(30))->count());
+        $this->assertSame(0, AbuseReport::query()->count());
+    }
+
+    public function test_log_page_marks_quarantined_files_and_dates_the_others(): void
+    {
+        $held = $this->reported();
+        $normal = $this->reported('copyright');
+        $this->login();
+        $this->post("{$this->base}/link/{$held->uuid}/quarantena")->assertRedirect();
+        $this->get("{$this->base}/log?log_transfer={$held->uuid}")->assertOk()->assertSee('in quarantena</td>', false);
+        $this->get("{$this->base}/log?log_transfer={$normal->uuid}")->assertOk()
+            ->assertDontSee('in quarantena</td>', false)->assertDontSee('da esaminare</td>', false)
+            ->assertSee(now()->timezone(SiteStats::timezone())->addDays(SecurityLog::days())->format('d/m/Y'));
+    }
+
+    public function test_privacy_says_how_long_reports_and_logs_are_kept(): void
+    {
+        foreach (['it' => 'riguarda abusi su minori ed è ancora da esaminare', 'en' => 'while a report of child sexual abuse is still to be reviewed'] as $locale => $text) {
+            $this->withHeader('Accept-Language', $locale)->get(route('legal.privacy'))->assertOk()->assertSee($text);
         }
     }
 }

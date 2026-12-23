@@ -322,8 +322,8 @@ class Transfer extends Model
     {
         // I file conservati per le autorità non si toccano mai in automatico. Nemmeno quelli con una segnalazione per
         // abusi su minori ancora aperta: basta una segnalazione, che da sola non disattiva il link (sotto la soglia di
-        // filedrop.auto_disable_after_reports chiunque potrebbe far sparire file altrui). Aspettano che l'admin decida,
-        // al massimo filedrop.report_retention_days, quando si elimina la segnalazione.
+        // filedrop.auto_disable_after_reports chiunque potrebbe far sparire file altrui). Aspettano che l'admin decida:
+        // finché è aperta nemmeno la segnalazione si elimina (app:prune-transfers), qualunque sia la sua età.
         //
         // Qui si ferma solo la pulizia dell'app: sotto transfers/{giorni}d/ la Object Lifecycle Rule di R2 cancella il file
         // comunque intorno alla scadenza. Per questo app:preserve-held-transfers lo sposta entro un minuto in

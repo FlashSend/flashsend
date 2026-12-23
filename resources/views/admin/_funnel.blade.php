@@ -9,7 +9,9 @@
     <div class="{{ $card }} lg:col-span-2">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-semibold text-white">Dove si fermano i visitatori (home, ultimi {{ $days }} giorni)</h2>
-            <x-admin-action :action="route('admin.funnel.purge')" label="Cancella questi dati" confirm="Cancellare tutti i contatori dei passaggi? Non si possono recuperare." danger />
+            @if (\App\Services\Admin\AdminAccounts::canWrite())
+                <x-admin-action :action="route('admin.funnel.purge')" label="Cancella questi dati" confirm="Cancellare tutti i contatori dei passaggi? Non si possono recuperare." danger />
+            @endif
         </div>
         <div class="space-y-1.5">
             @foreach ($steps as $key => $label)
@@ -22,7 +24,7 @@
             @endforeach
         </div>
         <p class="{{ $muted }} mt-3">
-            Problemi: anti-bot non caricato {{ \App\Services\SiteStats::int($t['captcha_failed']) }} volte, errore durante l'invio {{ \App\Services\SiteStats::int($t['upload_error']) }}.
+            Problemi: anti-bot non caricato o in errore {{ \App\Services\SiteStats::int($t['captcha_failed']) }} volte, errore durante l'invio {{ \App\Services\SiteStats::int($t['upload_error']) }}.
         </p>
         <p class="{{ $muted }} mt-2">
             Ogni passaggio conta al massimo una volta per pagina aperta, quindi chi ricarica la home conta di nuovo. Le percentuali sono sulle home aperte.

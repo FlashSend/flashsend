@@ -7,6 +7,7 @@
         @include('admin._overview')
     </div>
 
+    @if (\App\Services\Admin\AdminAccounts::canWrite())
     <section class="grid gap-4 lg:grid-cols-2 lg:items-start">
         <div class="{{ $card }} space-y-4">
             <div>
@@ -37,4 +38,5 @@
             </div>
         </div>
     </section>
+    @endif
 </x-admin-shell>

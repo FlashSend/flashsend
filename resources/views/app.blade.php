@@ -519,7 +519,7 @@
                 },
 
                 get canSubmit() {
-                    return this.items.length > 0 && !this.busy && (!this.protect || this.passwordOk);
+                    return this.items.length > 0 && this.totalSize() > 0 && !this.busy && (!this.protect || this.passwordOk);
                 },
 
                 /* ---------------- Testi per la vista (build CSP di Alpine: niente espressioni complesse) ---------------- */

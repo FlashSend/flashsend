@@ -37,6 +37,14 @@
         return list.filter((i) => !i.expires_at || new Date(i.expires_at).getTime() > limit);
     }
 
+    /** Legge un elenco. Le voci scadute (link, chiavi e token) si cancellano davvero dal browser, non solo dalla vista. */
+    function readFresh(k) {
+        const raw = read(k);
+        const clean = fresh(raw);
+        if (clean.length !== raw.length) write(k, clean);
+        return clean;
+    }
+
     async function post(url, body) {
         const res = await fetch(url, {
             method: 'POST',
@@ -51,7 +59,7 @@
 
     const api = {
         /* ---------- invii ---------- */
-        sent() { return fresh(read(SENT)); },
+        sent() { return readFresh(SENT); },
 
         addSent(item) {
             write(SENT, [item, ...api.sent().filter((i) => i.uuid !== item.uuid)]);
@@ -117,7 +125,7 @@
         },
 
         /* ---------- richieste di file ---------- */
-        requests() { return fresh(read(REQUESTS)); },
+        requests() { return readFresh(REQUESTS); },
 
         addRequest(item) {
             write(REQUESTS, [item, ...api.requests().filter((i) => i.uuid !== item.uuid)]);

@@ -52,3 +52,17 @@ test('la chiave viene tolta dai testi prima di mandarli', () => {
     }
     assert.equal(strip('Solo un commento, n. 3'), 'Solo un commento, n. 3');
 });
+
+test('invii e richieste scaduti da oltre un giorno spariscono davvero dal browser alla prima lettura', () => {
+    const { window, memoria, orologio } = browser(['history.js']);
+    const H = window.FlashSendHistory;
+    const voce = (uuid, ore) => ({ uuid, link: `https://x.test/t/${uuid}#key=k-${uuid}`, expires_at: new Date(orologio.ora + ore * 3_600_000).toISOString() });
+    for (const [chiave, leggi] of [['flashsend.sent.v1', H.sent], ['flashsend.requests.v1', H.requests]]) {
+        memoria.set(chiave, JSON.stringify([voce('nuovo', 5), voce('appena', -23), voce('vecchio', -25)]));
+        assert.deepEqual(leggi().map((i) => i.uuid), ['nuovo', 'appena']);
+        assert.ok(!memoria.get(chiave).includes('vecchio'), chiave);
+        memoria.set(chiave, JSON.stringify([voce('vecchio', -25)]));
+        assert.deepEqual(leggi(), []);
+        assert.equal(memoria.has(chiave), false, chiave);
+    }
+});
