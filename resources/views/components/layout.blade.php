@@ -124,6 +124,14 @@
 
                 <div class="flex items-center gap-2 sm:gap-3">
                     {{ $nav ?? '' }}
+                    {{-- Codice pubblico su GitHub: solo icona, semplice link. Su telefono solo in home e da 360px; il link nel footer c'è sempre --}}
+                    @if (config('filedrop.source_url'))
+                        <a data-github-nav href="{{ config('filedrop.source_url') }}" target="_blank" rel="noopener noreferrer"
+                           aria-label="{{ __('Codice su GitHub') }}" title="{{ __('Codice su GitHub') }}"
+                           class="{{ $isHome ? 'hidden min-[360px]:inline-flex' : 'hidden sm:inline-flex' }} shrink-0 items-center rounded-xl p-1.5 text-slate-300 transition hover:bg-white/5 hover:text-white">
+                            <x-github-icon class="h-4 w-4" />
+                        </a>
+                    @endif
                     {{-- Gruppo Telegram: solo icona, semplice link. Su telefono solo in home; nelle altre pagine resta nel footer --}}
                     @if (config('filedrop.telegram_url'))
                         <a data-telegram-nav href="{{ config('filedrop.telegram_url') }}" target="_blank" rel="noopener noreferrer"
@@ -175,6 +183,9 @@
                     <a href="mailto:{{ config('filedrop.legal.abuse_email') }}" class="transition hover:text-slate-300">{{ __('Abusi') }}: {{ config('filedrop.legal.abuse_email') }}</a>
                     @if (config('filedrop.telegram_url'))
                         <a href="{{ config('filedrop.telegram_url') }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 transition hover:text-slate-300"><x-telegram-icon class="h-3.5 w-3.5" />Telegram</a>
+                    @endif
+                    @if (config('filedrop.source_url'))
+                        <a href="{{ config('filedrop.source_url') }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 transition hover:text-slate-300"><x-github-icon class="h-3.5 w-3.5" />{{ __('Codice su GitHub') }}</a>
                     @endif
                     <span class="text-slate-600">© {{ now()->year }} {{ config('filedrop.legal.operator_name') ?: config('filedrop.brand') }}</span>
                 </nav>

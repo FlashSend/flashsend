@@ -36,6 +36,9 @@
                 <div><dt class="text-xs text-slate-400">{{ $label }}</dt><dd class="tabnum mt-0.5 break-words text-slate-100">{{ $value }}</dd></div>
             @endforeach
         </dl>
+        @if (\App\Services\Admin\UploadProgress::applies($t))
+            <div class="mt-4"><p class="mb-1 text-xs text-slate-400">Avanzamento dell'upload</p>@include('admin._upload-progress')</div>
+        @endif
         @if ($t?->isDisabled())
             <p class="mt-4 text-sm text-slate-300">Disattivato il {{ $date($t->disabled_at) }}: {{ $t->disabled_reason }}</p>
         @endif

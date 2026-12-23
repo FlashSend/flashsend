@@ -200,6 +200,7 @@ class AdminServiceProvider extends ServiceProvider
                     Route::get('/link/{uuid}', [TransferAdminController::class, 'show'])->whereUuid('uuid')->name('links.show');
                     Route::get('/link/{uuid}/pacchetto', [TransferAdminController::class, 'evidence'])->whereUuid('uuid')->name('links.evidence');
                     Route::get('/link/{transfer}/copia-cifrata', [TransferAdminController::class, 'encryptedCopy'])->whereUuid('transfer')->name('links.copy');
+                    Route::post('/link/{uuid}/avanzamento', [TransferAdminController::class, 'progress'])->whereUuid('uuid')->middleware('throttle:60,1')->name('links.progress');
                     Route::post('/link/{uuid}/{action}', [TransferAdminController::class, 'act'])
                         ->whereUuid('uuid')->whereIn('action', TransferAdminController::ACTIONS)->name('links.act');
 

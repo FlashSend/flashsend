@@ -10,6 +10,7 @@ use App\Services\Admin\AuditLog;
 use App\Services\Admin\EvidencePackage;
 use App\Services\Admin\Moderation;
 use App\Services\Admin\TransferTable;
+use App\Services\Admin\UploadProgress;
 use App\Services\BanList;
 use App\Services\R2Multipart;
 use Illuminate\Http\RedirectResponse;
@@ -65,6 +66,17 @@ class TransferAdminController extends AdminController
             'uploaderBanned' => $uploaderIp && app(BanList::class)->isBanned($uploaderIp),
             'deleteBlocked' => $transfer ? $moderation->deletionBlockedBecause($transfer) : null,
         ]);
+    }
+
+    /** Legge da R2 quanto è arrivato di un upload in corso (solo quando si preme "Aggiorna"). */
+    public function progress(string $uuid, UploadProgress $progress): RedirectResponse
+    {
+        $transfer = Transfer::find(strtolower($uuid));
+        abort_unless(UploadProgress::applies($transfer), 404);
+
+        return $progress->refresh($transfer)
+            ? back()
+            : back()->withErrors(['progress' => 'R2 non ha risposto: riprova tra poco.']);
     }
 
     public function act(Request $request, string $uuid, string $action, Moderation $moderation): RedirectResponse

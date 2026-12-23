@@ -172,6 +172,7 @@
                     busy: false,
                     finalizing: false,
                     pauseReason: null,    // user | network | limit
+                    stalled: false,        // nessun byte da un po', riproverà da solo
                     pauseMessage: null,
                     error: null,
                     dailyLimit: false,
@@ -197,6 +198,7 @@
                     progressTitle() {
                         if (this.finalizing) return t('Finalizzazione…');
                         if (this.pauseReason === 'network') return t('Connessione interrotta: riprovo da solo…');
+                        if (this.stalled && !this.stopped) return t('La connessione non risponde: tra poco riprovo da solo…');
                         return this.stopped ? t('In pausa') : t('Cifratura e invio…');
                     },
                     stoppedNote() {
@@ -266,6 +268,7 @@
                             onProgress: (p) => {
                                 this.finalizing = p.phase === 'finalizing';
                                 this.pauseReason = p.phase === 'paused' ? p.reason : null;
+                                this.stalled = !!p.stalled;
                                 this.pauseMessage = p.message || null;
                                 if (p.phase === 'paused') this.speed = 0;
                                 if (p.phase === 'uploading') { this.progress = p.percent; this.speed = p.speed; }

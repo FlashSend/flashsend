@@ -72,6 +72,9 @@
                                         @if ($t->isProtected())<x-admin-badge color="indigo">Password</x-admin-badge>@endif
                                         @if ($t->reports_count)<x-admin-badge :color="$t->open_reports_count ? 'rose' : 'slate'">{{ $t->reports_count }} segnalazion{{ $t->reports_count === 1 ? 'e' : 'i' }}</x-admin-badge>@endif
                                     </span>
+                                    @if (\App\Services\Admin\UploadProgress::applies($t))
+                                        <div class="mt-1">@include('admin._upload-progress')</div>
+                                    @endif
                                 </td>
                                 <td class="tabnum whitespace-nowrap py-2 pr-4 text-slate-300">{{ $date($t->completed_at ?? $t->created_at) }}</td>
                                 <td class="tabnum whitespace-nowrap py-2 pr-4 text-slate-300">{{ $date($t->expires_at) }}</td>

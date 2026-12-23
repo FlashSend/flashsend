@@ -124,7 +124,7 @@ class R2Multipart
      * Parti già caricate in un multipart non ancora completato (ListParts): per riprendere un upload
      * basta caricare quelle che mancano.
      *
-     * @return array<int, array{PartNumber:int, ETag:string, Size:int}>
+     * @return array<int, array{PartNumber:int, ETag:string, Size:int, Modified:?int}>
      */
     public function listParts(string $key, string $uploadId): array
     {
@@ -142,7 +142,8 @@ class R2Multipart
             ], fn ($v) => $v !== null));
 
             foreach ($result['Parts'] ?? [] as $part) {
-                $parts[] = ['PartNumber' => (int) $part['PartNumber'], 'ETag' => (string) $part['ETag'], 'Size' => (int) ($part['Size'] ?? 0)];
+                $parts[] = ['PartNumber' => (int) $part['PartNumber'], 'ETag' => (string) $part['ETag'], 'Size' => (int) ($part['Size'] ?? 0),
+                    'Modified' => isset($part['LastModified']) ? strtotime((string) $part['LastModified']) : null]; // ora della parte (admin: ultimo progresso)
             }
 
             $marker = $result['NextPartNumberMarker'] ?? null;

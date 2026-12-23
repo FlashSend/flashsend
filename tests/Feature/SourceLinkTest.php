@@ -22,12 +22,28 @@ class SourceLinkTest extends TestCase
         }
     }
 
+    public function test_icona_nella_navbar_e_link_nel_footer_di_ogni_pagina(): void
+    {
+        config(['filedrop.source_url' => 'https://example.test/codice']);
+        foreach (['it' => 'Codice su GitHub', 'en' => 'Code on GitHub'] as $locale => $label) {
+            foreach (['/', '/privacy', '/termini', '/richiedi'] as $path) {
+                $html = $this->get($path.'?lang='.$locale)->assertOk()->getContent();
+                $this->assertSame(2, substr_count($html, 'href="https://example.test/codice" target="_blank" rel="noopener noreferrer"'), $path);
+                $this->assertStringContainsString('aria-label="'.$label.'"', $html);
+                $this->assertStringContainsString('</svg>'.$label.'</a>', preg_replace('/>\s+/', '>', $html));
+            }
+            $this->get('/privacy?lang='.$locale)->assertSee('github-general-privacy-statement');
+        }
+    }
+
     public function test_senza_indirizzo_non_si_parla_di_codice_pubblico(): void
     {
         config(['filedrop.source_url' => null]);
 
-        foreach (['/sicurezza', '/progetto', '/sicurezza?lang=en', '/progetto?lang=en'] as $url) {
-            $this->get($url)->assertOk()->assertDontSee('AGPL')->assertDontSee('GitHub');
+        foreach (['/?lang=it', '/privacy', '/sicurezza', '/progetto', '/sicurezza?lang=en', '/progetto?lang=en'] as $url) {
+            $html = $this->get($url)->assertOk()->assertDontSee('AGPL')->getContent();
+            // Il JSON delle traduzioni contiene sempre la voce "Codice su GitHub"
+            $this->assertStringNotContainsString('GitHub', preg_replace('#<script[^>]*application/json.*?</script>#s', '', $html));
         }
     }
 }

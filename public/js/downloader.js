@@ -11,6 +11,7 @@
  * unico di byte cifrati che, dopo una pausa o una caduta della rete, chiede a R2 i byte da dove era
  * arrivato (Range) e continua. Se l'URL firmato è scaduto ne chiede uno nuovo con il biglietto
  * ricevuto al punto 2: niente password e nessun altro download contato. Vale finché la pagina è aperta.
+ * Lo stesso vale se la connessione resta appesa: conta il silenzio totale, mai la velocità.
  *
  * Pacchetti di più file: il flusso decifrato diventa uno ZIP creato nel browser
  * (FileDropBundle.zipFromStream), oppure resta in memoria per vedere i file uno per uno.
@@ -26,6 +27,7 @@
 
     const ONE_GB = 1024 ** 3;
     const MAX_WAIT = 30_000; // attesa massima tra due tentativi quando manca la rete
+    const STALL = 60_000;    // nemmeno un byte per tutto questo tempo: connessione morta senza errore
 
     class FatalDownloadError extends Error {} // errori per cui riprovare è inutile
 
@@ -162,7 +164,11 @@
                     for (;;) {
                         if (this.controller.signal.aborted) throw this.controller.signal.reason;
                         if (this.paused) { await this.waitToResume(Infinity); continue; }
+                        let stalled = false;
+                        let watchdog = null;
                         try {
+                            // Copre solo l'attesa della rete: un disco lento non fa scattare nulla.
+                            watchdog = setTimeout(() => { stalled = true; this.connection.abort(); }, STALL);
                             if (!reader) await connect();
                             const { value, done } = await reader.read();
                             if (done && received < total) throw new Error(t('Connessione interrotta.'));
@@ -173,7 +179,7 @@
                             ctrl.enqueue(value);
                             return;
                         } catch (err) {
-                            const stoppedByUser = this.connection.signal.aborted; // Pausa (o Annulla)
+                            const stoppedByUser = !stalled && this.connection.signal.aborted; // Pausa (o Annulla)
                             reader = null;
                             this.connection.abort();
                             if (this.controller.signal.aborted || err instanceof FatalDownloadError) throw err;
@@ -182,6 +188,8 @@
                             if (++failures >= 3 && !received) throw err;
                             this.onState('waiting');
                             await this.waitToResume(Math.min(MAX_WAIT, 1000 * 2 ** failures));
+                        } finally {
+                            clearTimeout(watchdog);
                         }
                     }
                 },

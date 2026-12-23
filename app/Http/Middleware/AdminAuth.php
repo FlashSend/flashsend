@@ -46,7 +46,7 @@ class AdminAuth
             } elseif (! $owner && $request->routeIs('admin.two-factor.*', 'admin.users*')) {
                 // Gestione degli account e 2FA del titolare: solo il titolare.
                 abort(403, 'Solo il titolare può aprire questa pagina.');
-            } elseif (($account['role'] ?? 'full') === 'readonly' && ! $request->isMethodSafe() && ! $request->routeIs('admin.logout')) {
+            } elseif (($account['role'] ?? 'full') === 'readonly' && ! $request->isMethodSafe() && ! $request->routeIs('admin.logout', 'admin.links.progress')) {
                 abort(403, 'Il tuo account è di sola consultazione.');
             } elseif (($account['role'] ?? 'full') === 'readonly' && $request->routeIs('admin.links.evidence', 'admin.links.copy')) {
                 abort(403, 'Il tuo account è di sola consultazione.');

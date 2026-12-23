@@ -452,6 +452,7 @@
                 busy: false,
                 finalizing: false,
                 pauseReason: null,         // user | network | limit
+                stalled: false,             // nessun byte da un po', riproverà da solo
                 pauseMessage: null,
                 error: null,
                 dailyLimit: false,         // tetto giornaliero globale raggiunto (messaggio dedicato)
@@ -546,6 +547,7 @@
                 progressTitle() {
                     if (this.finalizing) return t('Finalizzazione…');
                     if (this.pauseReason === 'network') return t('Connessione interrotta: riprovo da solo…');
+                    if (this.stalled && !this.stopped) return t('La connessione non risponde: tra poco riprovo da solo…');
                     return this.stopped ? t('In pausa') : t('Cifratura e caricamento');
                 },
                 speedLabel() {
@@ -632,6 +634,7 @@
                             this.partsTotal = p.partsTotal;
                             this.finalizing = p.phase === 'finalizing';
                             this.pauseReason = p.phase === 'paused' ? p.reason : null;
+                            this.stalled = !!p.stalled;
                             this.pauseMessage = p.message || null;
                             if (p.phase === 'paused') { this.speed = 0; this.eta = null; }
                             if (p.phase !== 'uploading') return;

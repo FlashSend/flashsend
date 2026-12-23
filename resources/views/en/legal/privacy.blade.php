@@ -144,6 +144,12 @@
             <a href="https://more.ko-fi.com/privacy" rel="noopener noreferrer" target="_blank">Ko-fi's privacy policy</a> applies.
         </p>
     @endif
+    @if (config('filedrop.source_url'))
+        <p>
+            The links to the code on <strong>GitHub</strong> are plain links: until you open them, GitHub receives nothing. If you open them,
+            <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer" target="_blank">GitHub's privacy statement</a> applies.
+        </p>
+    @endif
     @if (config('filedrop.telegram_url'))
         <p>
             The <strong>Telegram</strong> group buttons are plain links: until you open them, Telegram receives nothing. If you join the group,

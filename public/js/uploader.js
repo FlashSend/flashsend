@@ -14,6 +14,10 @@
  * e riprova finché non torna. Con chiave e token salvati nel browser (onSession) si riprende anche
  * dopo aver chiuso la pagina: continueFrom(), scegliendo di nuovo lo stesso file.
  *
+ * Connessioni appese: una connessione può morire senza dare errore, e il PUT resterebbe in attesa per
+ * sempre. watchStalls() controlla che i byte continuino a partire: conta solo il silenzio totale, non
+ * la velocità, quindi una linea lenta che avanza non viene mai interrotta.
+ *
  * In memoria ci sono al massimo `concurrency` chunk (≈ 3 × 50 MB in chiaro + cifrati).
  * Richiede window.FileDropCrypto (filedrop-crypto.js). Espone window.FileDropUploader.
  */
@@ -33,6 +37,10 @@
     class FatalUploadError extends Error {} // errori per cui riprovare è inutile
 
     const MAX_WAIT = 60_000; // attesa massima tra due tentativi quando manca la rete
+    const API_TIMEOUT = 60_000;   // risposta del nostro server
+    const STALL_NOTICE = 15_000;  // nessun byte da nessuna parte: la vista avvisa
+    const STALL_ALL = 90_000;     // nessun byte da nessuna parte: si ricomincia da ciò che è su R2
+    const STALL_PART = 180_000;   // una parte ferma mentre le altre avanzano: si riprova solo quella
 
     class FileDropUploader {
         /**
@@ -59,7 +67,8 @@
             this.wake = null;          // sveglia chi aspetta in waitToResume()
             this.etags = new Map();    // partNumber → ETag delle parti già su R2
             this.failed = false;       // un'altra parte ha fallito definitivamente
-            this.xhrs = new Set();
+            this.xhrs = new Map();     // XHR in corso → ultimo momento in cui ha inviato byte
+            this.lastByte = 0;         // ultimo momento in cui una parte qualsiasi ha inviato byte
             this.inflight = new Map(); // partNumber → byte inviati della parte in corso
             this.sentDone = 0;         // byte delle parti completate
             this.samples = [];
@@ -247,6 +256,12 @@
             const missing = Array.from({ length: parts }, (_, i) => i + 1).filter((n) => !this.etags.has(n));
             let failure = null;
 
+            const stopWatch = this.watchStalls((err) => {
+                failure = failure || err;
+                this.failed = true;
+                this.abortInflight();
+            });
+
             const worker = async () => {
                 while (!failure && !this.stopped() && missing.length) {
                     const partNumber = missing.shift();
@@ -261,9 +276,29 @@
                 }
             };
 
-            await Promise.all(Array.from({ length: Math.min(this.concurrency, missing.length) }, worker));
+            try {
+                await Promise.all(Array.from({ length: Math.min(this.concurrency, missing.length) }, worker));
+            } finally {
+                stopWatch();
+            }
             if (failure) throw failure;
             if (this.stopped()) throw new UploadCancelled();
+        }
+
+        /** Sorveglia i PUT in corso. onDead(err) se tacciono tutti; se tace una parte sola, riprova quella. */
+        watchStalls(onDead) {
+            this.lastByte = Date.now();
+            const timer = setInterval(() => {
+                const now = Date.now();
+                // Senza PUT in corso si sta leggendo, cifrando o chiedendo un URL: non è la rete verso R2.
+                if (!this.xhrs.size) { this.lastByte = now; return; }
+                if (this.stopped()) return;
+                if (now - this.lastByte > STALL_ALL) return onDead(new Error(t('La connessione non risponde.')));
+                for (const [xhr, last] of this.xhrs) if (now - last > STALL_PART) xhr.giveUp();
+                if (now - this.lastByte > STALL_NOTICE) this.tick(true); // velocità a zero e avviso
+            }, 5000);
+
+            return () => clearInterval(timer);
         }
 
         stopped() {
@@ -312,15 +347,20 @@
         put(url, body, partNumber) {
             return new Promise((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
-                this.xhrs.add(xhr);
+                const alive = () => { this.lastByte = Date.now(); this.xhrs.set(xhr, this.lastByte); };
+                let gaveUp = false;
+                xhr.giveUp = () => { gaveUp = true; xhr.abort(); };
+                alive();
                 const done = () => this.xhrs.delete(xhr);
 
                 xhr.open('PUT', url, true);
                 xhr.upload.onprogress = (e) => {
+                    alive();
                     this.inflight.set(partNumber, e.loaded);
                     this.tick();
                 };
                 xhr.onload = () => {
+                    this.lastByte = Date.now();
                     done();
                     if (xhr.status < 200 || xhr.status >= 300) {
                         // Anche 403 si riprova: con un URL nuovo (potrebbe essere scaduto).
@@ -334,13 +374,13 @@
                     resolve(etag);
                 };
                 xhr.onerror = () => { done(); reject(new Error(t('errore di rete (connessione o CORS del bucket R2)'))); };
-                xhr.onabort = () => { done(); reject(new UploadCancelled()); };
+                xhr.onabort = () => { done(); reject(gaveUp ? new Error(t('La connessione non risponde.')) : new UploadCancelled()); };
                 xhr.send(body);
             });
         }
 
         abortInflight() {
-            for (const xhr of this.xhrs) xhr.abort();
+            for (const xhr of [...this.xhrs.keys()]) xhr.abort();
             this.xhrs.clear();
         }
 
@@ -354,7 +394,8 @@
 
         /* ---------------- progresso ---------------- */
 
-        tick() {
+        /** @param {boolean} [stalled] nessun byte inviato da un po': la connessione non risponde */
+        tick(stalled = false) {
             if (this.stopped()) return; // la vista mostra già la pausa
             const now = performance.now();
             let sent = this.sentDone;
@@ -372,6 +413,7 @@
                 percent: Math.min(100, (sent / this.totalBytes) * 100),
                 speed,
                 eta: speed > 0 ? (this.totalBytes - sent) / speed : null,
+                stalled,
             });
         }
 
@@ -391,6 +433,11 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
                 body: JSON.stringify(body),
+                // La chiusura no: può richiedere tempo e a metà non va ripetuta.
+                signal: url.endsWith('/complete') ? undefined : AbortSignal.timeout?.(API_TIMEOUT),
+            }).catch((err) => {
+                // Il testo dell'errore del browser è tecnico e in inglese.
+                throw err?.name === 'TimeoutError' ? new Error(t('Il server non risponde. Riprova.')) : err;
             });
             if (res.status === 204) return null;
             const data = await res.json().catch(() => ({}));
