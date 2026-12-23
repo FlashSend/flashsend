@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AbuseReport;
 use App\Models\Transfer;
+use App\Services\Admin\ReportAlerts;
 use App\Support\ClientIp;
 use App\Support\LinkKey;
 use Illuminate\Support\Facades\DB;
@@ -72,7 +73,8 @@ class AbuseGuard
             ->whereIn('reason', (array) config('filedrop.auto_disable_reasons', []))
             ->count();
 
-        if ($threshold > 0 && $count >= $threshold && ! $transfer->isDisabled()) {
+        $blocked = $threshold > 0 && $count >= $threshold && ! $transfer->isDisabled();
+        if ($blocked) {
             // Il file resta su R2 (si può riattivare se le segnalazioni sono infondate) ma è già
             // inaccessibile: si scarica solo con un URL firmato che il server ora rifiuta (410),
             // il bucket non è pubblico e gli URL già emessi scadono entro download_url_ttl_minutes.
@@ -83,6 +85,9 @@ class AbuseGuard
             app(SecurityLog::class)->record('auto_hold', null, $transfer->uuid);
             Log::warning('Transfer disattivato in automatico', ['transfer' => $transfer->uuid, 'reports' => $count]);
         }
+
+        // Un problema con l'avviso non deve far fallire la segnalazione, che è già registrata.
+        rescue(fn () => app(ReportAlerts::class)->reported($transfer, $report, $blocked));
 
         return true;
     }

@@ -25,6 +25,9 @@
         <a href="{{ route('admin.reports') }}" class="{{ $tab(! $closed) }}">Da esaminare</a>
         <a href="{{ route('admin.reports', ['vista' => 'chiuse']) }}" class="{{ $tab($closed) }}">Chiuse <span class="opacity-70">{{ $closedCount }}</span></a>
     </nav>
+    @if (\App\Services\Admin\AdminAccounts::isOwner() && ($alertsProblem = rescue(fn () => app(\App\Services\Admin\TelegramAlerts::class)->problem())))
+        <p class="text-xs text-amber-300">{{ $alertsProblem }} <a href="{{ route('admin.alerts') }}" class="underline hover:text-white">Apri Avvisi</a></p>
+    @endif
     @unless ($closed)
         <p class="text-xs text-slate-400">Raggruppate per link. Dopo {{ config('filedrop.auto_disable_after_reports') }} segnalazioni da reti diverse (IPv4 /24, IPv6 /48) per abusi su minori, malware o phishing il link si blocca da solo e il file va in quarantena. Per gli abusi su minori il file si mette al sicuro già alla prima segnalazione, ma il link resta attivo finché non decidi.</p>
     @endunless

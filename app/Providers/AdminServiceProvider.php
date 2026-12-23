@@ -216,6 +216,11 @@ class AdminServiceProvider extends ServiceProvider
 
                     Route::get('/registro', [SystemController::class, 'audit'])->name('audit');
 
+                    // Avvisi su Telegram: solo il titolare (controllo in AdminAuth).
+                    Route::get('/avvisi', [\App\Http\Controllers\Admin\AlertController::class, 'index'])->name('alerts');
+                    Route::post('/avvisi/{action}', \App\Http\Controllers\Admin\AlertController::class)
+                        ->whereIn('action', ['token', 'collega', 'prova', 'scollega'])->middleware('throttle:20,1')->name('alerts.act');
+
                     // Altri amministratori: solo il titolare (controllo in AdminAuth).
                     Route::get('/amministratori', [\App\Http\Controllers\Admin\AdminUserController::class, 'index'])->name('users');
                     Route::post('/amministratori', [\App\Http\Controllers\Admin\AdminUserController::class, 'store'])->name('users.store');

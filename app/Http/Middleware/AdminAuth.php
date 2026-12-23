@@ -49,8 +49,8 @@ class AdminAuth
             if ($owner && TwoFactor::required() && ! TwoFactor::enabled() && ! $request->routeIs('admin.two-factor.*', 'admin.logout')) {
                 // Il titolare attiva il 2FA qui; gli altri lo attivano dal link monouso, prima di poter entrare.
                 $response = redirect()->route('admin.two-factor.setup');
-            } elseif (! $owner && $request->routeIs('admin.two-factor.*', 'admin.users*')) {
-                // Gestione degli account e 2FA del titolare: solo il titolare.
+            } elseif (! $owner && $request->routeIs('admin.two-factor.*', 'admin.users*', 'admin.alerts*')) {
+                // Gestione degli account, 2FA e avvisi del titolare: solo il titolare.
                 abort(403, 'Solo il titolare può aprire questa pagina.');
             } elseif ($readonly && ! $request->isMethodSafe() && ! $request->routeIs('admin.logout', 'admin.links.progress')) {
                 abort(403, 'Il tuo account è di sola consultazione.');

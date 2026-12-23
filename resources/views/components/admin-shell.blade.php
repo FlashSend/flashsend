@@ -14,6 +14,7 @@
     ];
     $account = \App\Services\Admin\AdminAccounts::current();
     if (($account['id'] ?? null) === \App\Services\Admin\AdminAccounts::OWNER) {
+        $menu['alerts'] = ['Avvisi', 'admin.alerts', 'M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9'];
         $menu['users'] = ['Amministratori', 'admin.users', 'M16 19v-1a4 4 0 00-4-4H6a4 4 0 00-4 4v1m18 0v-1a4 4 0 00-3-3.9M13 4.1a4 4 0 010 7.8M9 11a4 4 0 100-8 4 4 0 000 8z'];
     }
     $S = \App\Services\SiteStats::class;

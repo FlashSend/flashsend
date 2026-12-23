@@ -158,6 +158,10 @@
         </p>
     @endif
     <p>
+        When an abuse report arrives, the operator may receive an alert on Telegram. It only gives the chosen reason and says whether the link is still active:
+        it does not contain the link, the description, or the reporter's email or IP address.
+    </p>
+    <p>
         Besides the operator, only the people the operator authorises to help run the site can access the admin area
         (Art. 29 GDPR and Art. 2-quaterdecies of the Italian Privacy Code). They are bound by confidentiality, each has a personal account
         protected by a password and a code on their phone, and every action they take is logged under their name. The operator can remove their access at any time.

@@ -158,6 +158,10 @@
         </p>
     @endif
     <p>
+        Quando arriva una segnalazione di abuso il gestore può ricevere un avviso su Telegram. Dice solo il motivo scelto e se il link è ancora attivo:
+        non contiene il link, la descrizione, l'email o l'IP di chi segnala.
+    </p>
+    <p>
         Oltre al gestore, all'area di gestione possono accedere solo le persone che lui autorizza ad aiutarlo
         (art. 29 GDPR e art. 2-quaterdecies del Codice privacy). Sono vincolate alla riservatezza, ognuna ha un account personale
         protetto da password e da un codice sul telefono, e ogni loro azione viene registrata a loro nome. Il gestore può togliere l'accesso in qualsiasi momento.
