@@ -26,6 +26,7 @@
             Dopo {{ (int) config('filedrop.auto_disable_after_reports') }} segnalazioni da connessioni diverse per abusi su minori, malware o phishing il link viene disattivato in automatico, in attesa di verifica (il file non è più scaricabile e ne conserviamo la copia cifrata). Per gli altri motivi decidiamo dopo averle esaminate.
         @endif
         </li>
+        <li>Se la segnalazione riguarda abusi su minori mettiamo subito al sicuro la copia cifrata del file, che finché non abbiamo deciso non si elimina: né alla scadenza né su richiesta di chi l'ha caricato, che può solo spegnere il link.</li>
         <li>Se ci hai lasciato un'email, ti informiamo della decisione.</li>
         <li>Il materiale pedopornografico viene sempre segnalato alle autorità: il link resta disattivato e conserviamo per loro la copia cifrata del file per almeno {{ config('filedrop.hold_min_days') }} giorni.</li>
     </ul>

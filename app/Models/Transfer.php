@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AbuseGuard;
 use App\Support\Size;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -174,6 +175,24 @@ class Transfer extends Model
         return $this->held_at !== null;
     }
 
+    /** Il file è sotto quarantine/, dove R2 non cancella nulla da solo. Può esserlo anche con il link attivo. */
+    public function inQuarantine(): bool
+    {
+        return str_starts_with($this->object_key, config('filedrop.hold_prefix').'/');
+    }
+
+    /** Ha una segnalazione per abusi su minori ancora da esaminare. */
+    public function hasOpenMinorsReport(): bool
+    {
+        return $this->newQuery()->whereKey($this->uuid)->whereHas('reports', self::openMinorsReport(...))->exists();
+    }
+
+    /** Il mittente voleva eliminarlo, ma c'era una segnalazione da esaminare: se è infondata si cancella tutto. */
+    public function senderAskedDeletion(): bool
+    {
+        return $this->disabled_reason === AbuseGuard::DELETE_REQUESTED;
+    }
+
     /** Il file può essere scaricato adesso? */
     public function isAvailable(): bool
     {
@@ -278,6 +297,23 @@ class Transfer extends Model
     /*  Scope                                                              */
     /* ------------------------------------------------------------------ */
 
+    /** Segnalazione aperta per un motivo con l'obbligo di conservazione (abusi su minori). */
+    private static function openMinorsReport(Builder $query): void
+    {
+        $query->where('status', AbuseReport::STATUS_OPEN)->whereIn('reason', (array) config('filedrop.hold_min_days_reasons'));
+    }
+
+    /**
+     * File da tenere al sicuro in quarantine/: conservati per le autorità, oppure con una segnalazione per abusi su
+     * minori ancora da esaminare (in questo caso il link resta attivo).
+     */
+    public function scopeToPreserve(Builder $query): Builder
+    {
+        return $query->where('status', self::STATUS_READY)->where(fn (Builder $q) => $q
+            ->whereNotNull('held_at')
+            ->orWhereHas('reports', self::openMinorsReport(...)));
+    }
+
     /**
      * Transfer da rimuovere: scaduti, upload mai completati, oppure "autodistrutti"
      * (limite di download raggiunto da qualche ora: il tempo di finire l'ultimo download).
@@ -289,13 +325,11 @@ class Transfer extends Model
         // filedrop.auto_disable_after_reports chiunque potrebbe far sparire file altrui). Aspettano che l'admin decida,
         // al massimo filedrop.report_retention_days, quando si elimina la segnalazione.
         //
-        // LIMITE: qui si ferma solo la pulizia dell'app. Il file resta sotto transfers/{giorni}d/, dove la Object
-        // Lifecycle Rule di R2 lo cancella comunque intorno alla scadenza, senza passare dal sito. Lo salva solo lo
-        // spostamento in quarantine/ (AbuseGuard::hold), quindi una segnalazione del genere va guardata PRIMA della
-        // scadenza: per questo AbuseGuard::report scrive una riga "critical" nel log.
-        return $query->whereNull('held_at')->whereDoesntHave('reports', fn (Builder $q) => $q
-            ->where('status', AbuseReport::STATUS_OPEN)
-            ->whereIn('reason', (array) config('filedrop.hold_min_days_reasons')))->where(function (Builder $q) {
+        // Qui si ferma solo la pulizia dell'app: sotto transfers/{giorni}d/ la Object Lifecycle Rule di R2 cancella il file
+        // comunque intorno alla scadenza. Per questo app:preserve-held-transfers lo sposta entro un minuto in
+        // quarantine/, che non ha regole. LIMITE: se lo spostamento non riesce prima della scadenza il file si perde
+        // (la riga "critical" di AbuseGuard::report serve anche a questo).
+        return $query->whereNull('held_at')->whereDoesntHave('reports', self::openMinorsReport(...))->where(function (Builder $q) {
             // I transfer disattivati per abuso restano (record e segnalazioni) per filedrop.disabled_retention_days
             // dopo la disattivazione, anche se scaduti: servono al gestore e alle autorità.
             $q->where(fn (Builder $q) => $q->where('expires_at', '<', now())->where(fn (Builder $q) => $q

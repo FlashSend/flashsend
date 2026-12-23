@@ -23,7 +23,8 @@ Artisan::command('inspire', function () {
 |   - upload multipart che non ricevono byte da filedrop.stale_upload_minutes → quota giornaliera
 |     non usata restituita; annullati solo se non è mai arrivato nulla, altrimenti si possono riprendere
 | app:preserve-held-transfers (ogni minuto):
-|   - file conservati per le autorità → copia in quarantine/, che R2 non cancella da solo
+|   - file conservati per le autorità, o con una segnalazione per abusi su minori da esaminare →
+|     spostati in quarantine/, che R2 non cancella da solo
 | security-log-prune (ogni ora, registrato in App\Providers\AdminServiceProvider):
 |   - righe del registro di sicurezza (IP) più vecchie di 30 giorni (SECURITY_LOG_DAYS)
 | I log di Laravel (LOG_STACK=daily) si cancellano da soli dopo LOG_DAILY_DAYS=30 giorni.

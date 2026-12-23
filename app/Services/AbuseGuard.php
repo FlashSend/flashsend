@@ -16,6 +16,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class AbuseGuard
 {
+    /** Motivo di disattivazione: il mittente voleva eliminare il file, ma c'è una segnalazione per abusi su minori. */
+    public const DELETE_REQUESTED = 'Eliminazione chiesta dal mittente, con una segnalazione per abusi su minori da esaminare';
+
     public function __construct(private readonly R2Multipart $r2) {}
 
     /**
@@ -55,9 +58,9 @@ class AbuseGuard
         $context = ['report' => $report->id, 'transfer' => $transfer->uuid, 'reason' => $report->reason];
         Log::warning('Nuova segnalazione di abuso', $context);
         if (in_array($reason, (array) config('filedrop.hold_min_days_reasons'), true)) {
-            // Riga a parte, facile da sorvegliare: il file va messo in quarantena prima che R2 lo cancelli alla scadenza
-            // (vedi il limite in Transfer::scopePrunable).
-            Log::critical('SEGNALAZIONE CSAM da esaminare prima della scadenza del link', $context + ['expires_at' => $transfer->expires_at->toIso8601String()]);
+            // Riga a parte, facile da sorvegliare. Entro un minuto app:preserve-held-transfers mette il file al sicuro
+            // in quarantine/, ma il link resta attivo finché l'admin non decide (o si arriva alla soglia qui sotto).
+            Log::critical('SEGNALAZIONE CSAM da esaminare: il link è ancora attivo', $context + ['expires_at' => $transfer->expires_at->toIso8601String()]);
         }
 
         // Si disattiva da solo solo per i motivi gravi (abusi su minori, malware, phishing):
@@ -96,7 +99,8 @@ class AbuseGuard
 
         $transfer->forceFill([
             'disabled_at' => $transfer->disabled_at ?? now(),
-            'disabled_reason' => mb_substr($reason, 0, 255),
+            // La richiesta del mittente non si perde se poi l'admin conferma la quarantena: vedi Moderation::falsePositive.
+            'disabled_reason' => $transfer->senderAskedDeletion() ? self::DELETE_REQUESTED : mb_substr($reason, 0, 255),
         ])->save();
 
         if ($deleteObject) {

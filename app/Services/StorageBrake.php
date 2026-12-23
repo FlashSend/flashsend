@@ -24,7 +24,9 @@ class StorageBrake
     {
         return (int) Transfer::query()
             ->where('status', Transfer::STATUS_READY)
-            ->where(fn ($q) => $q->where('expires_at', '>', now())->orWhereNotNull('held_at'))
+            ->where(fn ($q) => $q->where('expires_at', '>', now())->orWhereNotNull('held_at')
+                // con una segnalazione da esaminare il file resta anche dopo la scadenza
+                ->orWhere('object_key', 'like', config('filedrop.hold_prefix').'/%'))
             ->selectRaw('COALESCE(SUM(size_bytes + CASE WHEN is_encrypted THEN COALESCE(parts_count, 0) * ? ELSE 0 END), 0) AS b', [(int) config('filedrop.chunk_overhead_bytes')])
             ->value('b');
     }

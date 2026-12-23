@@ -26,7 +26,7 @@
         <a href="{{ route('admin.reports', ['vista' => 'chiuse']) }}" class="{{ $tab($closed) }}">Chiuse <span class="opacity-70">{{ $closedCount }}</span></a>
     </nav>
     @unless ($closed)
-        <p class="text-xs text-slate-400">Raggruppate per link. Dopo {{ config('filedrop.auto_disable_after_reports') }} segnalazioni da reti diverse (IPv4 /24, IPv6 /48) per abusi su minori, malware o phishing il link si blocca da solo e il file va in quarantena.</p>
+        <p class="text-xs text-slate-400">Raggruppate per link. Dopo {{ config('filedrop.auto_disable_after_reports') }} segnalazioni da reti diverse (IPv4 /24, IPv6 /48) per abusi su minori, malware o phishing il link si blocca da solo e il file va in quarantena. Per gli abusi su minori il file si mette al sicuro già alla prima segnalazione, ma il link resta attivo finché non decidi.</p>
     @endunless
 
     @forelse ($groups as $g)
@@ -48,6 +48,9 @@
                     @php [$state, $color] = $t->adminState(); @endphp
                     <x-admin-badge :color="$color">{{ $state }}</x-admin-badge>
                     <span class="text-xs text-slate-400">{{ \App\Services\SiteStats::bytes($t->size_bytes) }} · {{ $t->download_count }} download · scade {{ $date($t->expires_at) }}</span>
+                    @if ($g->urgent && ! $closed && ! $t->isHeld())
+                        <span class="text-xs text-slate-300">{{ $t->inQuarantine() ? 'File già al sicuro' : ($t->held_error ? 'Copia non riuscita: '.$t->held_error : 'Copia di sicurezza in corso') }}{{ $t->isAvailable() ? ', ma il link è ancora attivo' : '' }}</span>
+                    @endif
                 @else
                     <x-admin-badge>Non più presente</x-admin-badge>
                 @endif
@@ -64,7 +67,7 @@
                         <x-admin-action :action="$act('quarantena')" :label="$t->isHeld() ? 'Conferma la quarantena' : 'Conferma e metti in quarantena'" primary />
                     @endif
                     @if ($t)
-                        <x-admin-action :action="$act('falso-positivo')" label="Falso positivo" confirm="Archiviare come infondata? Se il link è bloccato torna attivo." />
+                        <x-admin-action :action="$act('falso-positivo')" label="Falso positivo" :confirm="$t->senderAskedDeletion() ? 'Archiviare come infondata? Il mittente aveva chiesto di eliminare il file: link e file si cancellano subito e non si può annullare.' : 'Archiviare come infondata? Se il link è bloccato torna attivo.'" />
                     @endif
                     <x-admin-action :action="$act('banna')" label="Blocca chi ha caricato (30 giorni)" confirm="Bloccare per 30 giorni i nuovi caricamenti dalla connessione che ha caricato questo file?">
                         <input type="hidden" name="days" value="30">

@@ -176,7 +176,7 @@ Alpine è la build `@alpinejs/csp` servita da `public/js/vendor/`. Niente `unsaf
 ### Abusi
 - `php artisan transfers:nuke <uuid|link> [--reason=...] [--block]`: cancella il file da R2 (o annulla il multipart), il link risponde 410, evento `admin_nuke` nel log di sicurezza.
 - **Quarantena**: i link disattivati in automatico, o messi in quarantena dall'admin, vengono spostati da `app:preserve-held-transfers` (ogni minuto) in `quarantine/{uuid}/payload.enc`. Non creare mai una lifecycle rule su `quarantine/`. Finisce solo dall'admin ("Falso positivo" o "Elimina definitivamente"; per gli abusi su minori non prima di 45 giorni).
-- **Segnalazioni per abusi su minori**: anche una sola scrive nel log una riga `CRITICAL` ("SEGNALAZIONE CSAM") e, finché è aperta, `app:prune-transfers` non elimina il transfer. Il link resta attivo fino alla soglia automatica. Attenzione: la lifecycle rule di R2 su `transfers/{giorni}d/` cancella comunque il file intorno alla scadenza, quindi va messo in quarantena prima.
+- **Segnalazioni per abusi su minori**: anche una sola scrive nel log una riga `CRITICAL` ("SEGNALAZIONE CSAM") e fa spostare il file in `quarantine/` entro un minuto, fuori dalle lifecycle rule. Il link resta attivo fino alla soglia automatica o alla decisione dell'admin; finché la segnalazione è aperta nulla cancella il file. Se il mittente chiede di eliminarlo il link si spegne e il file va in quarantena: con "Falso positivo" viene poi cancellato.
 - **Ban**: IP o reti con scadenza (admin → IP bloccati, `App\Services\BanList`).
 
 ### Area admin

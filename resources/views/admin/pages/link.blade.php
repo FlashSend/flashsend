@@ -65,6 +65,14 @@
                 @endif
             </p>
         </section>
+    @elseif ($t?->hasOpenMinorsReport())
+        <section class="rounded-2xl border border-rose-500/40 bg-rose-500/5 p-5 text-sm text-slate-200">
+            <h2 class="font-semibold text-rose-300">Segnalazione per abusi su minori da esaminare</h2>
+            <p class="mt-2">
+                {{ $t->inQuarantine() ? 'Il file cifrato è già al sicuro e non si cancella da solo.' : ($t->held_error ? 'Copia non riuscita: '.$t->held_error : 'Il file si sta spostando al sicuro, può richiedere alcuni minuti.') }}
+                {{ $t->isAvailable() ? 'Il link è ancora attivo: mettilo in quarantena per bloccarlo, oppure archivia la segnalazione se è infondata.' : 'Il link non è più scaricabile.' }}
+            </p>
+        </section>
     @endif
 
     <section class="{{ $card }} space-y-4">
@@ -87,7 +95,7 @@
             @endif
             @if ($reports->where('resolution', '!=', 'false_positive')->isNotEmpty())
                 <x-admin-action :action="$act('falso-positivo')" label="Falso positivo"
-                    confirm="Archiviare le segnalazioni come infondate? Se il link è bloccato o in quarantena torna attivo." />
+                    :confirm="$t?->senderAskedDeletion() ? 'Archiviare le segnalazioni come infondate? Il mittente aveva chiesto di eliminare il file: link e file si cancellano subito e non si può annullare.' : 'Archiviare le segnalazioni come infondate? Se il link è bloccato o in quarantena torna attivo.'" />
             @endif
             @if ($open->isNotEmpty())
                 <x-admin-action :action="$act('chiudi')" label="Chiudi le segnalazioni" />

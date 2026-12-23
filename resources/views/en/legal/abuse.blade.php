@@ -26,6 +26,7 @@
             After {{ (int) config('filedrop.auto_disable_after_reports') }} reports from different connections for child sexual abuse, malware or phishing the link is disabled automatically, pending review (the file can no longer be downloaded and we keep the encrypted copy). For other reasons we decide after reviewing them.
         @endif
         </li>
+        <li>If the report concerns child sexual abuse, we immediately set aside the encrypted copy of the file. Until we have decided it is not deleted, either at expiry or at the request of the uploader, who can only turn the link off.</li>
         <li>If you left an email address, we will let you know the outcome.</li>
         <li>Child sexual abuse material is always reported to the authorities: the link stays disabled and we keep the encrypted copy of the file for them for at least {{ config('filedrop.hold_min_days') }} days.</li>
     </ul>

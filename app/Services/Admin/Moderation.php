@@ -62,6 +62,13 @@ class Moderation
         // Anche quelle già chiuse in altro modo: non devono più impedire la cancellazione.
         AbuseReport::where('transfer_uuid', $uuid)->update(['resolution' => 'false_positive']);
 
+        // Chi l'ha caricato aveva già chiesto di eliminarlo: il link non si riattiva, si cancella tutto.
+        if ($t?->senderAskedDeletion()) {
+            $this->audit->record('false_positive', $uuid, ['segnalazioni' => $closed]);
+
+            return 'Segnalazione archiviata. Il mittente aveva chiesto di eliminare il file. '.$this->destroy($t);
+        }
+
         if ($t && ($t->isDisabled() || $t->isHeld())) {
             // Il file resta dov'è: se è in quarantine/ lo elimina il job alla scadenza del link.
             $t->forceFill(['held_at' => null, 'held_object_key' => null, 'held_error' => null, 'disabled_at' => null, 'disabled_reason' => null])->save();

@@ -540,6 +540,12 @@ class TransferController extends Controller
     {
         $this->authorizeOwner($request, $transfer);
 
+        // Una segnalazione per abusi su minori da esaminare: il link si spegne subito, come vuole il mittente, ma il file
+        // va in quarantena finché l'admin non decide. Se la segnalazione è infondata si cancella (Moderation::falsePositive).
+        if (! $transfer->isDisabled() && $transfer->hasOpenMinorsReport()) {
+            $this->abuse->hold($transfer, AbuseGuard::DELETE_REQUESTED);
+        }
+
         // Disattivato per abuso: il file resta a disposizione del gestore (ed eventualmente
         // delle autorità). Chi l'ha caricato non può cancellarlo.
         if ($transfer->isDisabled()) {
