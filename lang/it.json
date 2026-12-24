@@ -414,5 +414,7 @@
     "Link incompleto: manca la parte dopo #, che contiene la chiave per aprire il file. Chiedi al mittente di rimandarti il link completo.": "Link incompleto: manca la parte dopo #, che contiene la chiave per aprire il file. Chiedi al mittente di rimandarti il link completo.",
     "La chiave nel link è incompleta o sbagliata, quindi il file non si può aprire. Chiedi al mittente di rimandarti il link completo, compresa la parte dopo #.": "La chiave nel link è incompleta o sbagliata, quindi il file non si può aprire. Chiedi al mittente di rimandarti il link completo, compresa la parte dopo #.",
     "Link incompleto: la parte dopo # manca o è stata tagliata. Chiedi a chi te l'ha mandato di rimandarti il link completo.": "Link incompleto: la parte dopo # manca o è stata tagliata. Chiedi a chi te l'ha mandato di rimandarti il link completo.",
-    "Il progetto": "Il progetto"
+    "Il progetto": "Il progetto",
+    "Stato degli invii non aggiornato. Riprova tra un minuto.": "Stato degli invii non aggiornato. Riprova tra un minuto.",
+    "Controllo lo stato…": "Controllo lo stato…"
 }

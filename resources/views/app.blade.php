@@ -200,21 +200,22 @@
                 <div class="flex items-center justify-between">
                     <h2 class="text-sm font-semibold text-white">{{ __('I tuoi invii recenti') }}</h2>
                     <div class="flex items-center gap-3">
-                        <button type="button" @click="refreshHistory()" class="text-xs text-slate-400 hover:text-white">{{ __('Aggiorna') }}</button>
+                        <button type="button" @click="refreshHistory(true)" class="text-xs text-slate-400 hover:text-white">{{ __('Aggiorna') }}</button>
                         <button type="button" @click="clearHistory()" class="text-xs text-slate-400 hover:text-white">{{ __('Cancella storico') }}</button>
                     </div>
                 </div>
                 <p class="mt-1 text-xs text-slate-500">{{ __('Salvati solo in questo browser. Vedi se e quando sono stati scaricati.') }}</p>
+                <p x-show="historyError" x-cloak role="alert" x-text="historyError" class="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"></p>
                 <ul class="mt-4 space-y-2">
                     <template x-for="h in history" :key="h.uuid">
                         <li class="rounded-xl border border-white/5 bg-white/[0.02] p-3">
                             <div class="flex items-center gap-3">
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate text-sm font-medium text-white" x-text="h.name"></p>
-                                    <p class="text-xs" :class="h.status && h.status.download_count ? 'text-emerald-300' : 'text-slate-400'" x-text="describe(h.status) + ' · ' + h.size_human"></p>
+                                    <p class="text-xs" :class="h.status && h.status.download_count ? 'text-emerald-300' : 'text-slate-400'" x-text="sentLabel(h)"></p>
                                 </div>
-                                <button type="button" x-show="!(h.status && h.status.gone)" @click="copyText(h.url, h.uuid)" class="shrink-0 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-white/5" x-text="copiedId === h.uuid ? $t('Copiato!') : $t('Copia link')"></button>
-                                <button type="button" @click="deleteSent(h)" class="shrink-0 rounded-lg px-2 py-1.5 text-xs text-slate-500 hover:text-rose-300" :title="h.status && h.status.gone ? $t('Togli dall\'elenco') : $t('Elimina subito il file')" x-text="h.status && h.status.gone ? $t('Togli') : $t('Elimina')"></button>
+                                <button type="button" x-show="linkWorks(h)" @click="copyText(h.url, h.uuid)" class="shrink-0 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-white/5" x-text="copiedId === h.uuid ? $t('Copiato!') : $t('Copia link')"></button>
+                                <button type="button" @click="deleteSent(h)" class="shrink-0 rounded-lg px-2 py-1.5 text-xs text-slate-500 hover:text-rose-300" :title="onlyRemovable(h) ? $t('Togli dall\'elenco') : $t('Elimina subito il file')" x-text="onlyRemovable(h) ? $t('Togli') : $t('Elimina')"></button>
                             </div>
                         </li>
                     </template>
@@ -488,6 +489,8 @@
 
                 // I tuoi invii recenti (localStorage)
                 history: [],
+                historyBusy: false,
+                historyError: null,
 
                 // Invii interrotti, da riprendere (localStorage)
                 pending: [],
@@ -505,7 +508,7 @@
                     this.stepsTracker = window.FlashSendSteps?.(this.cfg.stepsUrl, this.cfg.captchaUrl) || null;
                     this.$watch('items', () => { this.matchPending(); if (this.items.length) this.step('file_chosen'); });
                     document.addEventListener('visibilitychange', () => {
-                        if (document.visibilityState === 'visible' && this.screen === 'select') this.refreshHistory();
+                        if (document.visibilityState === 'visible' && this.screen === 'select') this.loadHistory();
                     });
                     this.captcha = window.FlashSendCaptcha?.(this.$refs.captcha, this.cfg.captchaUrl, 'upload');
                 },
@@ -804,9 +807,23 @@
                     this.receiptTimer = setInterval(check, 15000);
                 },
 
+                /** Rilegge l'elenco salvato (può essere cambiato in un'altra scheda), tenendo gli stati già noti. */
                 loadHistory() {
-                    this.history = window.FlashSendHistory.sent().map((h) => ({ ...h, status: null }));
+                    const known = new Map(this.history.map((h) => [h.uuid, h]));
+                    this.history = window.FlashSendHistory.sent().map((h) => known.get(h.uuid) || { ...h, status: null, failed: false, checkedAt: 0 });
                     this.refreshHistory();
+                },
+
+                sentLabel(h) {
+                    const text = h.status || h.failed ? this.describe(h.status) : t('Controllo lo stato…');
+                    return text + ' · ' + h.size_human;
+                },
+                linkWorks(h) {
+                    return !h.status || h.status.state === 'active';
+                },
+                /** Già eliminato, o disattivato (e allora il server non lo lascia eliminare): si può solo togliere dall'elenco. */
+                onlyRemovable(h) {
+                    return !!h.status && (!!h.status.gone || h.status.state === 'disabled');
                 },
 
                 /** Toglie da questo browser link, chiavi e token salvati (i file restano online fino alla scadenza). */
@@ -814,19 +831,54 @@
                     if (!window.confirm(t('Cancellare da questo browser lo storico degli invii, con i link e le chiavi? I file restano online fino alla scadenza.'))) return;
                     window.FlashSendHistory.clearSent();
                     this.history = [];
+                    this.historyError = null;
                 },
 
-                async refreshHistory() {
-                    for (const h of this.history) {
-                        if (h.status?.gone) continue;
-                        try { h.status = await window.FlashSendHistory.status(this.cfg.endpoints.transfer, h.uuid, h.token); } catch (_) {}
+                /**
+                 * Chiede lo stato di ogni invio. Il server accetta 60 richieste al minuto e l'elenco arriva a 30 invii:
+                 * da solo (tornando sulla scheda) non richiede uno stato letto da meno di un minuto, con "Aggiorna" (all) sì.
+                 */
+                async refreshHistory(all = false) {
+                    if (this.historyBusy) return;
+                    this.historyBusy = true;
+                    this.historyError = null;
+                    const started = Date.now();
+                    const done = new Set();
+                    const due = (h) => !done.has(h.uuid) && !h.status?.gone && (all || started - h.checkedAt > 60000);
+                    let errors = 0;
+                    // L'elenco può cambiare durante le attese: il prossimo si cerca ogni volta in quello attuale.
+                    for (let h = this.history.find(due); h && errors < 2; h = this.history.find(due)) {
+                        done.add(h.uuid);
+                        try {
+                            h.status = await window.FlashSendHistory.status(this.cfg.endpoints.transfer, h.uuid, h.token);
+                            h.checkedAt = Date.now();
+                            h.failed = false;
+                        } catch (_) {
+                            h.failed = true;
+                            errors++;
+                        }
                     }
+                    if (errors) {
+                        // Dopo due errori ci si ferma: insistere allungherebbe solo il blocco.
+                        if (errors > 1) this.history.filter(due).forEach((h) => { h.failed = true; });
+                        this.historyError = t('Stato degli invii non aggiornato. Riprova tra un minuto.');
+                    }
+                    this.historyBusy = false;
                 },
 
                 async deleteSent(h) {
-                    if (!h.status?.gone) {
+                    this.historyError = null;
+                    if (!this.onlyRemovable(h)) {
                         if (!window.confirm(t('Eliminare subito “:name”? Il link smetterà di funzionare.', { name: h.name }))) return;
-                        try { await window.FlashSendHistory.destroy(this.cfg.endpoints.transfer, h.uuid, h.token); } catch (e) { this.error = e.message; return; }
+                        const H = window.FlashSendHistory;
+                        try {
+                            await H.destroy(this.cfg.endpoints.transfer, h.uuid, h.token);
+                        } catch (e) {
+                            this.historyError = e.message;
+                            // Forse è stato disattivato nel frattempo: con lo stato nuovo si può togliere dall'elenco.
+                            try { h.status = await H.status(this.cfg.endpoints.transfer, h.uuid, h.token); } catch (_) { /* resta quello di prima */ }
+                            return;
+                        }
                     }
                     window.FlashSendHistory.removeSent(h.uuid);
                     this.history = this.history.filter((x) => x.uuid !== h.uuid);

@@ -414,5 +414,7 @@
     "Link incompleto: manca la parte dopo #, che contiene la chiave per aprire il file. Chiedi al mittente di rimandarti il link completo.": "Incomplete link: the part after #, which holds the key to open the file, is missing. Ask the sender to send you the full link again.",
     "La chiave nel link è incompleta o sbagliata, quindi il file non si può aprire. Chiedi al mittente di rimandarti il link completo, compresa la parte dopo #.": "The key in the link is incomplete or wrong, so the file can't be opened. Ask the sender to send you the full link again, including the part after #.",
     "Link incompleto: la parte dopo # manca o è stata tagliata. Chiedi a chi te l'ha mandato di rimandarti il link completo.": "Incomplete link: the part after # is missing or was cut off. Ask whoever sent it to you to send the full link again.",
-    "Il progetto": "The project"
+    "Il progetto": "The project",
+    "Stato degli invii non aggiornato. Riprova tra un minuto.": "The status of your transfers couldn't be updated. Try again in a minute.",
+    "Controllo lo stato…": "Checking status…"
 }
