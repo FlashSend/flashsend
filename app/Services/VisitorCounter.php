@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
 class VisitorCounter
 {
     /** Pagine pubbliche che contano come visita (niente API, file statici, /health o area admin). */
-    private const PAGES = ['home', 'transfers.show', 'transfers.receipt', 'requests.*', 'security', 'legal.*', 'seo.*'];
+    private const PAGES = ['home', 'transfers.show', 'transfers.receipt', 'requests.*', 'security', 'project', 'legal.*', 'seo.*'];
 
     /** Bot, anteprime dei link nelle chat, monitoraggi e client non interattivi (usato anche da Funnel). */
     public const BOTS = '~(?<!cu)bot\b|(?<!cu)bot[/_-]|crawl|spider|slurp|preview|facebookexternalhit|facebookcatalog|meta-external|whatsapp|embedly|monitor|uptime|pingdom|lighthouse|headless|phantomjs|curl/|wget/|python|httpx|go-http|java/|okhttp|axios|node-fetch|undici|libwww|scrapy|scan|^mozilla/5\.0$~i';

@@ -20,7 +20,8 @@ const pacco = (...dimensioni) => ({ name: 'c.zip', bundle: 1, files: dimensioni.
 
 test('pacchetto: si apre solo se le dimensioni danno esattamente il file intero', async () => {
     assert.equal((await download(pacco(10, 0, 20), 30)).state, 'ready');
-    for (const [dimensioni, size] of [[[10, 20], 31], [[10, 20], 29], [[40, -10], 30], [[], 30], [['x', 20], 30]]) {
+    for (const [dimensioni, size] of [[[10, 20], 31], [[10, 20], 29], [[40, -10], 30], [[], 30], [['x', 20], 30],
+        [['x', 20], 20], [['x', 30], 30], [[1.5, 1.5], 3], [[null, 20], 20], [['20'], 20], [[2 ** 53, 0], 2 ** 53]]) {
         assert.equal((await download(pacco(...dimensioni), size)).state, 'badkey', JSON.stringify(dimensioni));
     }
     assert.equal((await download({ name: 'uno.txt' }, 30)).state, 'ready', 'file singolo');
@@ -137,4 +138,57 @@ test('casella: senza chiavi non mostra un link inutilizzabile', () => {
     assert.equal(p.uploadUrl, '');
     p.keys = { k: 'a', pk: 'b' };
     assert.equal(p.uploadUrl, 'https://x.test/r/1#k=a&pk=b');
+});
+
+test('nuova richiesta senza anti-bot: si crea, e le chiavi restano solo nei link', async () => {
+    const inviate = [];
+    const risposta = { uuid: 'r1', upload_url: 'https://x.test/r/r1', inbox_url: 'https://x.test/r/r1/casella', owner_token: 'gettone', expires_at: '2030-01-03T00:00:00Z' };
+    let ok = true;
+    const server = { fetch: async (url, o) => { inviate.push([url, JSON.parse(o.body)]); return { ok, status: ok ? 201 : 500, json: async () => (ok ? risposta : {}) }; }, XHR() {} };
+    const b = browser(SCRIPT, server);
+    b.window.isSecureContext = true;
+    b.window.qrcode = () => ({ addData() {}, make() {}, createDataURL: () => 'data:qr' });
+    const p = componente('requests/create.blade.php', 'createRequest', b, { endpoint: '/api/richieste', defaultExpiry: 3, captchaUrl: null });
+    assert.equal(b.window.FlashSendCaptcha, undefined);
+    p.init();
+    p.title = 'Documenti';
+    await p.create();
+    assert.deepEqual([p.error, p.created, p.busy], [null, true, false]);
+    assert.equal(inviate.length, 1);
+    const [url, corpo] = inviate[0];
+    assert.equal(url, '/api/richieste');
+    assert.deepEqual(Object.keys(corpo), ['encrypted_meta', 'expiry_days']);
+    const h = new URLSearchParams(new URL(p.uploadUrl).hash.slice(1));
+    const C = b.window.FileDropCrypto;
+    assert.equal((await C.decryptMeta(await C.importKey(h.get('k')), corpo.encrypted_meta)).title, 'Documenti');
+    assert.ok(await C.isValidPublicKey(h.get('pk')));
+    assert.ok(!JSON.stringify(corpo).includes(h.get('k')));
+    assert.equal(p.mine.length, 1);
+
+    ok = false; // il server rifiuta: la pagina mostra il suo errore, non uno del codice
+    await p.create();
+    assert.deepEqual([p.error, p.busy], ['Errore del server (HTTP 500).', false]);
+});
+
+test('troppo grande: il limite si legge anche se il testo pronto manca', () => {
+    const b = browser(SCRIPT);
+    for (const [vista, nome] of [['requests/upload.blade.php', 'requestUpload'], ['app.blade.php', 'fileDrop']]) {
+        for (const [maxSizeLabel, atteso] of [['3 B tondi', '3 B tondi'], [undefined, '3']]) {
+            const p = componente(vista, nome, b, { maxSize: 3, maxSizeLabel, expiryDays: [1], defaultExpiry: 1 });
+            p.addItems([{ path: 'a.txt', file: file('ciao', 'a.txt') }]);
+            assert.deepEqual([p.items.length, p.error], [0, `I file superano il limite di ${atteso} in totale.`], nome);
+        }
+    }
+});
+
+test('avviso per telefoni: solo invii grandi da schermo touch, e non si rompe senza matchMedia', () => {
+    const b = browser(SCRIPT);
+    const p = componente('app.blade.php', 'fileDrop', b, { maxSize: 1e12, expiryDays: [1], defaultExpiry: 1 });
+    let byte = 2 * 1024 ** 3;
+    p.totalSize = () => byte;
+    assert.equal(p.phoneNotice(), false);
+    b.window.matchMedia = () => ({ matches: true });
+    assert.equal(p.phoneNotice(), true);
+    byte = 1000;
+    assert.equal(p.phoneNotice(), false);
 });

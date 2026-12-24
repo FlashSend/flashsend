@@ -143,7 +143,10 @@ node --test tests/js/*.test.mjs
 ```
 
 `tests/js/formato.test.mjs` contiene dati cifrati con il formato attuale: se fallisce, i link già inviati non si aprirebbero più.
-Il codice scritto dentro le pagine (`resources/views`) non è coperto da questi test.
+`tests/js/pagine.test.mjs` esegue anche il codice scritto dentro le pagine (`resources/views`): download, home, richieste di file,
+casella e ricevuta. Prova la logica, non l'aspetto né un browser vero.
+
+A ogni push e pull request GitHub esegue tutti questi test (`.github/workflows/tests.yml`).
 
 ## 7. Hardening e multilingua (dicembre 2026)
 
@@ -186,14 +189,14 @@ Alpine è la build `@alpinejs/csp` servita da `public/js/vendor/`. Niente `unsaf
 - `/request` è l'alias inglese di `/richiedi`.
 
 ### Abusi
-- `php artisan transfers:nuke <uuid|link> [--reason=...] [--block]`: cancella il file da R2 (o annulla il multipart), il link risponde 410, evento `admin_nuke` nel log di sicurezza.
+- `php artisan transfers:nuke <uuid|link> [--reason=...] [--block]`: cancella il file da R2 (o annulla il multipart), il link risponde 410, evento `admin_nuke` nel log di sicurezza. Se il file è conservato per le autorità o ha una segnalazione per abusi su minori aperta, si rifiuta; lo stesso fa `app:disable-transfer`, che con `--keep-file` disattiva il link e lascia aperta la segnalazione.
 - **Quarantena**: i link disattivati in automatico, o messi in quarantena dall'admin, vengono spostati da `app:preserve-held-transfers` (ogni minuto) in `quarantine/{uuid}/payload.enc`. Non creare mai una lifecycle rule su `quarantine/`. Finisce solo dall'admin ("Falso positivo" o "Elimina definitivamente"; per gli abusi su minori non prima di 45 giorni).
 - **Segnalazioni per abusi su minori**: anche una sola scrive nel log una riga `CRITICAL` ("SEGNALAZIONE CSAM") e fa spostare il file in `quarantine/` entro un minuto, fuori dalle lifecycle rule. Il link resta attivo fino alla soglia automatica o alla decisione dell'admin; finché la segnalazione è aperta nulla cancella il file. Se il mittente chiede di eliminarlo il link si spegne e il file va in quarantena: con "Falso positivo" viene poi cancellato.
 - **Avvisi**: a ogni segnalazione `App\Services\Admin\ReportAlerts` mette in coda un messaggio Telegram per il titolare (admin → Avvisi, dove si collega il bot). Solo motivo e stato del link, nessun dato personale. Un avviso all'ora per link, al massimo 30 all'ora per gli abusi su minori e 10 per gli altri motivi. Il server deve poter raggiungere `api.telegram.org`. Token e chat sono in `admin_alerts`, cifrati con `APP_KEY`.
 - **Ban**: IP o reti con scadenza (admin → IP bloccati, `App\Services\BanList`).
 
 ### Area admin
-- Secondo fattore obbligatorio: si attiva dal sito al primo accesso (QR e 8 codici di recupero). Telefono e codici persi: `php artisan app:admin-totp --off`.
+- Secondo fattore obbligatorio: si attiva dal sito al primo accesso (QR e 8 codici di recupero). Telefono e codici persi: `php artisan app:admin-totp --off`. Finché è spento il login mostra il campo del codice, non obbligatorio, solo se c'è almeno un altro amministratore attivo.
 - Facoltativi nel `.env`: `ADMIN_ALLOWED_IPS` (IP o reti separati da virgola), `ADMIN_ACCESS_TEAM_DOMAIN` + `ADMIN_ACCESS_AUD` (Cloudflare Access), `ADMIN_IDLE_MINUTES` (15), `ADMIN_AUDIT_LOG_DAYS` (365).
 - Le regole delle azioni stanno in `App\Services\Admin\Moderation`, non nei controller.
 

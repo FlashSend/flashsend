@@ -45,6 +45,12 @@ class AdminAuthController extends Controller
         return TwoFactor::enabled();
     }
 
+    /** Il login chiede il codice? Anche senza il 2FA del titolare serve agli altri amministratori, che ne hanno sempre uno. */
+    public static function showCodeField(): bool
+    {
+        return self::totpEnabled() || AdminAccounts::anyActive();
+    }
+
     public function show(): View
     {
         return view('admin.login');

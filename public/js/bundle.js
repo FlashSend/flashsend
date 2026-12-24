@@ -150,7 +150,8 @@
     /** Elenco normalizzato dei file contenuti nei metadati decifrati (anche per un file singolo). */
     function filesOf(meta) {
         if (meta?.bundle && Array.isArray(meta.files)) {
-            return meta.files.map((f) => ({ path: cleanPath(f.p), size: Number(f.s) || 0, type: String(f.t || ''), lastModified: Number(f.m) || Date.now() }));
+            // Una dimensione che non è un numero resta NaN, non 0: chi apre il pacchetto deve accorgersene.
+            return meta.files.map((f) => ({ path: cleanPath(f.p), size: typeof f.s === 'number' ? f.s : NaN, type: String(f.t || ''), lastModified: Number(f.m) || Date.now() }));
         }
         return null;
     }

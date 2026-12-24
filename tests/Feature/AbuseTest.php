@@ -80,7 +80,7 @@ class AbuseTest extends TestCase
     public function test_disable_command_deletes_blocks_and_enable(): void
     {
         $t = $this->readyTransfer();
-        $this->postJson("/t/{$t->uuid}/report", ['reason' => 'csam'])->assertCreated();
+        $this->postJson("/t/{$t->uuid}/report", ['reason' => 'malware'])->assertCreated();
 
         $this->artisan('app:reports')->expectsOutputToContain($t->uuid)->assertSuccessful();
 

@@ -255,6 +255,7 @@
     "Qui vedrai e scaricherai i file ricevuti. Contiene la tua chiave privata: non mandarla a nessuno. Se la perdi, nessuno (nemmeno noi) potrà aprire i file. La salviamo anche in questo browser.": "Qui vedrai e scaricherai i file ricevuti. Contiene la tua chiave privata: non mandarla a nessuno. Se la perdi, nessuno (nemmeno noi) potrà aprire i file. La salviamo anche in questo browser.",
     "R2 ha risposto HTTP :status": "R2 ha risposto HTTP :status",
     "R2 ha risposto HTTP :status. Riprova.": "R2 ha risposto HTTP :status. Riprova.",
+    "R2 non ha accettato le parti caricate. Riprova l'upload.": "R2 non ha accettato le parti caricate. Riprova l'upload.",
     "Ricevi file cifrati · senza account": "Ricevi file cifrati · senza account",
     "Ricevuta di download": "Ricevuta di download",
     "Ricevuta di download: questa pagina si aggiorna da sola. Non registriamo chi scarica, solo quando.": "Ricevuta di download: questa pagina si aggiorna da sola. Qui vedi quando è stato scaricato, non chi lo ha scaricato.",

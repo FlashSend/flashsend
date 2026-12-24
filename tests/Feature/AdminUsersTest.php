@@ -272,4 +272,33 @@ class AdminUsersTest extends TestCase
             $this->assertSame(403, $response->getStatusCode(), $path);
         }
     }
+
+    public function test_colleague_can_log_in_while_the_owner_has_no_second_factor(): void
+    {
+        $login = $this->base.'/login';
+        $this->get($login)->assertOk()->assertDontSee('name="code"', false);
+        $secret = $this->activate($this->invite());
+
+        preg_match('/<input name="code"[^>]*>/', $this->get($login)->assertOk()->getContent(), $m);
+        $this->assertNotEmpty($m);
+        $this->assertStringNotContainsString('required', $m[0]);
+
+        // Il titolare lascia il campo vuoto, il collega no.
+        $this->post($login, ['username' => 'titolare', 'password' => 'Segreta-Lunga-123', 'code' => ''])->assertRedirect($this->base);
+        $this->logout();
+        $this->post($login, ['username' => 'collega', 'password' => 'Password-Collega-77', 'code' => ''])->assertSessionHasErrors('username');
+        $this->flushSession();
+        $this->loginCollega($secret)->assertRedirect($this->base);
+        $this->get($this->base)->assertOk();
+        $this->logout();
+
+        // Con il 2FA del titolare il codice torna obbligatorio per tutti.
+        config(['admin.totp_secret' => $secret]);
+        $this->assertMatchesRegularExpression('/<input name="code"[^>]*\srequired/', $this->get($login)->getContent());
+        config(['admin.totp_secret' => '']);
+
+        // Nessun altro può accedere: il campo non serve.
+        DB::table('admin_users')->update(['disabled_at' => now()]);
+        $this->get($login)->assertDontSee('name="code"', false);
+    }
 }

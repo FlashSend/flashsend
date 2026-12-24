@@ -49,6 +49,14 @@ class DisableTransfer extends Command
             return self::FAILURE;
         }
 
+        // Come nell'admin (Moderation): decide una persona dalla pagina Segnalazioni, anche prima della quarantena.
+        $minorsReport = $transfer->hasOpenMinorsReport();
+        if ($minorsReport && ($this->option('enable') || ! $this->option('keep-file'))) {
+            $this->error('C\'è una segnalazione per abusi su minori da esaminare: gestisci il caso dalla pagina Segnalazioni dell\'admin. Con --keep-file puoi intanto disattivare il link senza eliminare il file.');
+
+            return self::FAILURE;
+        }
+
         if ($this->option('enable')) {
             return $this->enable($transfer);
         }
@@ -68,11 +76,16 @@ class DisableTransfer extends Command
             $this->warn('Link disattivato, ma il file su R2 non è stato eliminato: '.$e->getMessage());
         }
 
+        // Quelle per abusi su minori restano aperte: chiuse, il file non sarebbe più conservato oltre la scadenza.
         $closed = AbuseReport::where('transfer_uuid', $transfer->uuid)
             ->where('status', AbuseReport::STATUS_OPEN)
+            ->when($minorsReport, fn ($q) => $q->whereNotIn('reason', (array) config('filedrop.hold_min_days_reasons')))
             ->update(['status' => AbuseReport::STATUS_RESOLVED, 'resolved_at' => now()]);
 
         $this->info('Link disattivato'.($deleteObject ? ' e file eliminato' : '').". Segnalazioni chiuse: {$closed}.");
+        if ($minorsReport) {
+            $this->warn('La segnalazione per abusi su minori resta aperta: il file è conservato finché non la esamini dalla pagina Segnalazioni dell\'admin.');
+        }
 
         if ($this->option('block')) {
             if ($transfer->uploader_ip_hash) {

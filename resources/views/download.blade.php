@@ -623,7 +623,7 @@
                             this.files = window.FileDropBundle.filesOf(this.meta);
                             // Le dimensioni dell'elenco devono dare esattamente il file intero: altrimenti lo ZIP si
                             // chiuderebbe prima di aver controllato l'autenticità degli ultimi blocchi.
-                            if (this.files && (this.files.some((f) => f.size < 0) || this.files.reduce((s, f) => s + f.size, 0) !== this.cfg.size)) {
+                            if (this.files && (this.files.some((f) => !Number.isSafeInteger(f.size) || f.size < 0) || this.files.reduce((s, f) => s + f.size, 0) !== this.cfg.size)) {
                                 this.state = 'badkey';
                                 return;
                             }

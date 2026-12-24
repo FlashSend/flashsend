@@ -37,6 +37,25 @@ class SeoPagesTest extends TestCase
         $response->assertDontSee('/api/', false);
     }
 
+    public function test_sitemap_lists_the_other_public_pages_and_they_are_indexable(): void
+    {
+        $xml = simplexml_load_string($this->get('/sitemap.xml')->assertOk()->getContent());
+        $lastmod = [];
+        foreach ($xml->url as $url) {
+            $lastmod[(string) $url->loc] = (string) $url->lastmod;
+        }
+        $this->assertCount(count($xml->url), $lastmod, 'nessun indirizzo ripetuto');
+
+        foreach (['/richiedi', '/request', '/sicurezza', '/progetto'] as $path) {
+            $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\d$/', $lastmod[url($path)] ?? '', $path);
+            foreach (['it', 'en'] as $locale) {
+                $this->withHeader('Accept-Language', $locale)->get($path)->assertOk()
+                    ->assertSee('content="index, follow"', false)
+                    ->assertSee('<link rel="canonical" href="'.url($path).'">', false);
+            }
+        }
+    }
+
     public function test_home_is_indexable(): void
     {
         $this->get('/')->assertOk()->assertSee('content="index, follow"', false);

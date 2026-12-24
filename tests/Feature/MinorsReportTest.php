@@ -302,4 +302,44 @@ class MinorsReportTest extends TestCase
             $this->withHeader('Accept-Language', $locale)->get(route('legal.privacy'))->assertOk()->assertSee($text);
         }
     }
+
+    public function test_commands_do_not_delete_or_enable_until_the_report_is_reviewed(): void
+    {
+        $t = $this->reported();
+        $this->postJson("/t/{$t->uuid}/report", ['reason' => 'copyright']);
+        AbuseReport::query()->forceCreate(['transfer_uuid' => $t->uuid, 'reason' => 'malware', 'status' => 'open', 'reporter_ip_hash' => str_repeat('b', 64)]);
+        $this->assertNull($t->fresh()->held_at);
+
+        $commands = [['transfers:nuke', []], ['app:disable-transfer', ['--force' => true]], ['app:disable-transfer', ['--enable' => true]]];
+        $refuses = function () use ($t, $commands) {
+            foreach ($commands as [$command, $options]) {
+                $this->artisan($command, ['transfer' => $t->uuid] + $options)->expectsOutputToContain('pagina Segnalazioni')->assertFailed();
+                $this->assertArrayHasKey($t->fresh()->object_key, $this->r2->objects, $command);
+                $this->assertTrue($t->fresh()->hasOpenMinorsReport(), $command);
+            }
+        };
+        $refuses();
+        $this->assertFalse($t->fresh()->isDisabled());
+
+        // Anche quando il file è già al sicuro in quarantine/, prima della conferma dell'admin.
+        $this->artisan('app:preserve-held-transfers')->assertSuccessful();
+        $this->assertStringStartsWith('quarantine/', $t->fresh()->object_key);
+        $refuses();
+
+        // Senza eliminare si può spegnere il link: la segnalazione resta aperta, e con lei la conservazione.
+        $this->artisan('app:disable-transfer', ['transfer' => $t->uuid, '--keep-file' => true, '--force' => true])
+            ->expectsOutputToContain('resta aperta')->assertSuccessful();
+        $this->assertTrue($t->fresh()->isDisabled());
+        $this->assertSame(['csam'], AbuseReport::where('status', 'open')->pluck('reason')->all());
+        $this->travel(5)->days();
+        $this->artisan('app:prune-transfers')->assertSuccessful();
+        $this->assertArrayHasKey($t->fresh()->object_key, $this->r2->objects);
+
+        // Archiviata come infondata: i comandi tornano a funzionare.
+        $this->travelBack();
+        $this->login();
+        $this->post("{$this->base}/link/{$t->uuid}/falso-positivo", ['confirm' => '1'])->assertRedirect();
+        $this->artisan('transfers:nuke', ['transfer' => $t->uuid])->assertSuccessful();
+        $this->assertSame([], $this->r2->objects);
+    }
 }

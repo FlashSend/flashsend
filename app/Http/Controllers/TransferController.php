@@ -313,7 +313,7 @@ class TransferController extends Controller
         } catch (AwsException $e) {
             Log::warning('CompleteMultipartUpload fallito', ['uuid' => $transfer->uuid, 'error' => $e->getAwsErrorCode()]);
 
-            throw ValidationException::withMessages(['parts' => 'R2 non ha accettato le parti caricate. Riprova l\'upload.']);
+            throw ValidationException::withMessages(['parts' => __('R2 non ha accettato le parti caricate. Riprova l\'upload.')]);
         }
 
         // Chi possiede gli URL firmati potrebbe aver caricato altro: controlliamo la dimensione (HEAD, zero byte).

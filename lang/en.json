@@ -255,6 +255,7 @@
     "Qui vedrai e scaricherai i file ricevuti. Contiene la tua chiave privata: non mandarla a nessuno. Se la perdi, nessuno (nemmeno noi) potrà aprire i file. La salviamo anche in questo browser.": "This is where you'll see and download the files you receive. It contains your private key: don't send it to anyone. If you lose it, nobody (not even us) can open the files. We also save it in this browser.",
     "R2 ha risposto HTTP :status": "R2 responded with HTTP :status",
     "R2 ha risposto HTTP :status. Riprova.": "R2 responded with HTTP :status. Try again.",
+    "R2 non ha accettato le parti caricate. Riprova l'upload.": "R2 did not accept the uploaded parts. Try the upload again.",
     "Ricevi file cifrati · senza account": "Receive encrypted files · no account",
     "Ricevuta di download": "Download receipt",
     "Ricevuta di download: questa pagina si aggiorna da sola. Non registriamo chi scarica, solo quando.": "Download receipt: this page updates by itself. You see when it was downloaded, not who downloaded it.",

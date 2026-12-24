@@ -42,6 +42,14 @@ class VisitorCounterTest extends TestCase
         $this->assertSame(4, $this->today());
     }
 
+    public function test_every_public_text_page_counts(): void
+    {
+        foreach (['/richiedi', '/sicurezza', '/progetto', '/termini', '/crittografia-end-to-end'] as $i => $page) {
+            $this->visit($page, "203.0.113.{$i}")->assertOk();
+            $this->assertSame($i + 1, $this->today(), $page);
+        }
+    }
+
     public function test_uses_the_real_ip_behind_the_tunnel(): void
     {
         $this->visit('/', '127.0.0.1', self::CHROME, ['X-Forwarded-For' => '203.0.113.7']);

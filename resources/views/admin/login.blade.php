@@ -29,10 +29,11 @@
                 <input type="password" name="password" required autocomplete="current-password"
                        class="mt-1 w-full rounded-lg border border-white/10 bg-ink-800 px-3 py-2 text-white outline-none focus:border-indigo-400">
             </label>
-            @if (\App\Http\Controllers\Admin\AdminAuthController::totpEnabled())
+            @if (\App\Http\Controllers\Admin\AdminAuthController::showCodeField())
+                {{-- Obbligatorio solo se lo usa anche il titolare: con il suo 2FA spento deve poterlo lasciare vuoto. --}}
                 <label class="block">
                     <span class="text-sm font-medium text-slate-300">Codice dell'app, o un codice di recupero</span>
-                    <input name="code" required maxlength="20" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"
+                    <input name="code" @required(\App\Http\Controllers\Admin\AdminAuthController::totpEnabled()) maxlength="20" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"
                            class="mt-1 w-full rounded-lg border border-white/10 bg-ink-800 px-3 py-2 text-white outline-none focus:border-indigo-400">
                 </label>
             @endif

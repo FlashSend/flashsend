@@ -194,7 +194,7 @@
                 async create() {
                     const C = window.FileDropCrypto;
                     if (!window.isSecureContext || !window.crypto?.subtle) { this.error = t('La cifratura richiede HTTPS (o localhost).'); return; }
-                    if (this.captcha.enabled && !this.captcha.token()) { this.error = t('Attendi la verifica anti-bot qui sopra, poi riprova.'); return; }
+                    if (this.captcha?.enabled && !this.captcha?.token()) { this.error = t('Attendi la verifica anti-bot qui sopra, poi riprova.'); return; }
                     this.busy = true;
                     this.error = null;
                     try {
@@ -209,7 +209,7 @@
                         const res = await fetch(this.cfg.endpoint, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-                            body: JSON.stringify({ encrypted_meta: encryptedMeta, expiry_days: this.expiryDays, cf_turnstile_response: this.captcha.token() }),
+                            body: JSON.stringify({ encrypted_meta: encryptedMeta, expiry_days: this.expiryDays, cf_turnstile_response: this.captcha?.token() }),
                         });
                         const data = await res.json().catch(() => ({}));
                         if (!res.ok) {
@@ -228,7 +228,7 @@
                         this.error = e.message || t('Si è verificato un errore imprevisto.');
                     } finally {
                         this.busy = false;
-                        this.captcha.reset();
+                        this.captcha?.reset();
                     }
                 },
 

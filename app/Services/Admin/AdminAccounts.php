@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Services\Totp;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -69,12 +70,18 @@ class AdminAccounts
     /** Account attivo e già configurato, per il login. */
     public static function findActive(string $username): ?object
     {
-        return DB::table('admin_users')
-            ->where('username', Str::lower($username))
-            ->whereNull('disabled_at')
-            ->whereNotNull('password_hash')
-            ->whereNotNull('totp_secret')
-            ->first();
+        return self::active()->where('username', Str::lower($username))->first();
+    }
+
+    /** C'è almeno un altro amministratore che può accedere (e quindi ha un secondo fattore)? */
+    public static function anyActive(): bool
+    {
+        return self::active()->exists();
+    }
+
+    private static function active(): Builder
+    {
+        return DB::table('admin_users')->whereNull('disabled_at')->whereNotNull('password_hash')->whereNotNull('totp_secret');
     }
 
     public static function all()

@@ -41,7 +41,7 @@
             }
             const total = next.reduce((s, i) => s + i.file.size, 0);
             if (total > this.cfg.maxSize) {
-                this.error = t('I file superano il limite di :size in totale.', { size: this.cfg.maxSizeLabel });
+                this.error = t('I file superano il limite di :size in totale.', { size: this.cfg.maxSizeLabel || this.formatBytes(this.cfg.maxSize) });
                 return;
             }
             if (list.length && total === 0) {
@@ -111,7 +111,7 @@
         },
         /** Invio lungo da un telefono: se lo schermo si spegne il browser può sospendere la pagina. */
         phoneNotice() {
-            return this.totalSize() > 1024 ** 3 && root.matchMedia('(hover: none) and (pointer: coarse)').matches;
+            return this.totalSize() > 1024 ** 3 && typeof root.matchMedia === 'function' && root.matchMedia('(hover: none) and (pointer: coarse)').matches;
         },
 
         /* Testi e gestori per la vista: la build CSP di Alpine non accetta più istruzioni

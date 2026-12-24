@@ -173,6 +173,25 @@ class HardeningI18nTest extends TestCase
         $this->withHeader('Accept-Language', 'en')->get('/?lang=en')->assertSee('Support me on Ko-fi');
     }
 
+    public function test_refused_parts_message_is_translated(): void
+    {
+        $this->app->instance(R2Multipart::class, new class extends FakeR2Multipart
+        {
+            public function complete(string $key, string $uploadId, array $parts): void
+            {
+                throw new \Aws\Exception\AwsException('rifiutato', new \Aws\Command('CompleteMultipartUpload'));
+            }
+        });
+        $parts = array_map(fn ($n) => ['PartNumber' => $n, 'ETag' => "e{$n}"], [1, 2, 3]);
+
+        foreach (['it' => 'R2 non ha accettato le parti caricate. Riprova l\'upload.', 'en' => 'R2 did not accept the uploaded parts. Try the upload again.'] as $locale => $message) {
+            $this->withHeader('Accept-Language', $locale);
+            $i = $this->postJson('/api/transfers/multipart/init', ['size_bytes' => 12 * 1024 * 1024, 'encrypted_meta' => 'AbC', 'expiry_days' => 1])->assertCreated()->json();
+            $this->postJson("/api/transfers/{$i['uuid']}/multipart/complete", ['upload_token' => $i['upload_token'], 'parts' => $parts])
+                ->assertUnprocessable()->assertJsonPath('errors.parts.0', $message);
+        }
+    }
+
     public function test_nuke_command_deletes_object_and_returns_410(): void
     {
         $t = $this->readyTransfer();

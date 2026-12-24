@@ -15,14 +15,15 @@ use Illuminate\Console\Command;
  *
  *   php artisan transfers:nuke 0193…                       (UUID)
  *   php artisan transfers:nuke "https://flashsend.it/t/0193…#key=…"
- *   php artisan transfers:nuke 0193… --block --reason="CSAM"
+ *   php artisan transfers:nuke 0193… --block --reason="Malware"
  *
  * 1. annulla il multipart in corso o elimina l'oggetto cifrato su Cloudflare R2;
  * 2. segna il transfer come rimosso per abuso (la pagina risponde 410 Gone, il download è bloccato);
  * 3. chiude le segnalazioni aperte e registra l'azione nel registro di sicurezza.
  *
  * Il record resta (senza file) fino alla scadenza: serve a mostrare "rimosso" e come prova.
- * Per disattivare senza eliminare il file usa app:disable-transfer --keep-file.
+ * Per disattivare senza eliminare il file usa app:disable-transfer --keep-file. Se il file è conservato per le
+ * autorità, o ha una segnalazione per abusi su minori da esaminare, il comando si rifiuta: si decide dall'admin.
  */
 class NukeTransfer extends Command
 {
@@ -46,6 +47,13 @@ class NukeTransfer extends Command
 
         if ($transfer->isHeld()) {
             $this->error('File conservato per le autorità: per eliminarlo o riattivare il link termina prima la conservazione dalla pagina Segnalazioni dell\'admin.');
+
+            return self::FAILURE;
+        }
+
+        // Come nell'admin (Moderation): il file va conservato anche prima che la quarantena sia confermata.
+        if ($transfer->hasOpenMinorsReport()) {
+            $this->error('C\'è una segnalazione per abusi su minori da esaminare: il file non si può eliminare. Gestisci il caso dalla pagina Segnalazioni dell\'admin.');
 
             return self::FAILURE;
         }
