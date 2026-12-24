@@ -61,10 +61,10 @@ class AdminServiceProvider extends ServiceProvider
             }
         });
 
-        // Eliminato dal mittente prima della scadenza (la pulizia automatica tocca solo scaduti e upload bloccati).
+        // Eliminato dal mittente prima della scadenza (la pulizia automatica tocca solo scaduti, upload bloccati e autodistrutti).
         Transfer::deleted(function (Transfer $t) {
             AbuseGuard::recordDeletion($t);
-            if ($t->status === Transfer::STATUS_READY && $t->expires_at?->isFuture() && ! $t->isDisabled()) {
+            if ($t->status === Transfer::STATUS_READY && $t->expires_at?->isFuture() && ! $t->isDisabled() && ! $t->hasReachedDownloadLimit()) {
                 app(SiteStats::class)->record('early_deletes');
             }
         });

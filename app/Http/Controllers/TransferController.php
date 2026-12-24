@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\DeleteStoredObject;
 use App\Models\AbuseReport;
 use App\Models\FileRequest;
 use App\Models\Transfer;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use League\Flysystem\UnableToDeleteFile;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
 /**
@@ -555,13 +557,21 @@ class TransferController extends Controller
             ], Response::HTTP_CONFLICT);
         }
 
+        $retry = false;
         try {
             $this->r2->delete($transfer->object_key);
-        } catch (AwsException $e) {
-            Log::warning('Eliminazione su richiesta del mittente fallita', ['uuid' => $transfer->uuid, 'error' => $e->getAwsErrorCode()]);
+        } catch (AwsException|UnableToDeleteFile $e) { // il disco avvolge l'errore di R2 in UnableToDeleteFile
+            $aws = $e instanceof AwsException ? $e : $e->getPrevious();
+            Log::warning('Eliminazione su richiesta del mittente fallita', ['uuid' => $transfer->uuid, 'error' => $aws instanceof AwsException ? $aws->getAwsErrorCode() : null]);
+            $retry = true;
         }
 
         $transfer->delete();
+
+        // Dopo il record: il job non tocca i file ancora in uso. Sotto quarantine/ nessuna regola di R2 lo cancellerebbe.
+        if ($retry) {
+            DeleteStoredObject::dispatch($transfer->object_key);
+        }
 
         return response()->json(['deleted' => true]);
     }

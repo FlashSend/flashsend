@@ -191,6 +191,13 @@ class AdminUsersTest extends TestCase
         $this->post($this->base.'/amministratori', ['username' => 'titolare', 'role' => 'full'])->assertSessionHasErrors('username');
         $this->post($this->base.'/amministratori', ['username' => 'a b', 'role' => 'full'])->assertSessionHasErrors('username');
         $this->post($this->base.'/amministratori', ['username' => 'collega', 'role' => 'superuser'])->assertSessionHasErrors('role');
+
+        // Maiuscole e spazi non bastano per avere un doppione o il nome del titolare.
+        $this->post($this->base.'/amministratori', ['username' => ' Collega ', 'role' => 'full'])->assertSessionHasNoErrors();
+        foreach (['Titolare', ' TITOLARE ', 'Collega', 'COLLEGA', ['collega']] as $name) {
+            $this->post($this->base.'/amministratori', ['username' => $name, 'role' => 'full'])->assertRedirect()->assertSessionHasErrors('username');
+        }
+        $this->assertSame(['collega'], DB::table('admin_users')->pluck('username')->all());
     }
 
     /** Un link di ogni tipo, un blocco, un feedback e un lavoro fallito: ogni pagina ha qualcosa su cui agire. */

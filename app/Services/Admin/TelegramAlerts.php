@@ -3,7 +3,6 @@
 namespace App\Services\Admin;
 
 use App\Exceptions\TelegramException;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -122,12 +121,12 @@ class TelegramAlerts
         return $value === null ? null : rescue(fn () => json_decode(Crypt::decryptString($value), true), null, false);
     }
 
-    /** L'indirizzo contiene il token, quindi le eccezioni di Http non escono da qui (finirebbero nei log). */
+    /** L'indirizzo contiene il token, quindi nessuna eccezione di Http esce da qui (finirebbe nei log o in failed_jobs). */
     private function call(#[\SensitiveParameter] string $token, string $method, array $data = []): array
     {
         try {
             $response = Http::timeout(10)->asJson()->post("https://api.telegram.org/bot{$token}/{$method}", $data);
-        } catch (ConnectionException) {
+        } catch (\Throwable) {
             throw new TelegramException('Telegram non risponde: riprova tra poco.');
         }
 

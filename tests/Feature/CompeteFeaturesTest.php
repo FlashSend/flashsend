@@ -139,6 +139,17 @@ class CompeteFeaturesTest extends TestCase
         $this->artisan('app:prune-transfers')->assertSuccessful();
         $this->assertNull(Transfer::find($init['uuid']));
         $this->assertArrayNotHasKey($key, $this->r2->objects);
+        $this->assertSame(0, $this->earlyDeletes(), 'non è un\'eliminazione del mittente');
+
+        $init = $this->upload(['max_downloads' => 2]);
+        $this->postJson("/api/transfers/{$init['uuid']}/delete", ['upload_token' => $init['upload_token']])->assertOk();
+        $this->assertSame(1, $this->earlyDeletes());
+    }
+
+    private function earlyDeletes(): int
+    {
+        // Il test può passare la mezzanotte.
+        return array_sum(array_map(fn ($at) => (int) \Illuminate\Support\Facades\Cache::get('stats:'.\App\Services\SiteStats::day($at).':early_deletes'), [now(), now()->subDay()]));
     }
 
     public function test_feedback_is_stored_without_ip(): void

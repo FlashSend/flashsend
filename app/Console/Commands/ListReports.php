@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
  *
  *   php artisan app:reports              (solo aperte)
  *   php artisan app:reports --all
- *   php artisan app:reports --resolve=12 (chiude la segnalazione 12 senza toccare il link)
+ *   php artisan app:reports --resolve=12 (chiude la segnalazione 12 senza toccare il link; per abusi su minori si decide dall'admin)
  *   php artisan app:reports --unblock-all (rimuove tutti i blocchi IP)
  */
 class ListReports extends Command
@@ -26,10 +26,7 @@ class ListReports extends Command
     public function handle(): int
     {
         if ($id = $this->option('resolve')) {
-            $n = AbuseReport::whereKey($id)->update(['status' => AbuseReport::STATUS_RESOLVED, 'resolved_at' => now()]);
-            $n ? $this->info("Segnalazione {$id} chiusa.") : $this->error("Segnalazione {$id} non trovata.");
-
-            return $n ? self::SUCCESS : self::FAILURE;
+            return $this->resolve($id);
         }
 
         if ($this->option('unblock-all')) {
@@ -68,6 +65,35 @@ class ListReports extends Command
         );
 
         $this->line('Per rimuovere un link: php artisan app:disable-transfer <transfer> [--block]');
+
+        return self::SUCCESS;
+    }
+
+    private function resolve(string $id): int
+    {
+        $report = AbuseReport::with('transfer')->find($id);
+        if (! $report) {
+            $this->error("Segnalazione {$id} non trovata.");
+
+            return self::FAILURE;
+        }
+
+        // L'esito già deciso nell'admin (es. falso positivo) non si sovrascrive.
+        if ($report->status !== AbuseReport::STATUS_OPEN) {
+            $this->info("Segnalazione {$id} già chiusa.");
+
+            return self::SUCCESS;
+        }
+
+        // Chiusa da qui, il file non sarebbe più conservato oltre la scadenza (Transfer::scopeToPreserve).
+        if (in_array($report->reason, (array) config('filedrop.hold_min_days_reasons'), true) && $report->transfer && ! $report->transfer->isHeld()) {
+            $this->error('È una segnalazione per abusi su minori da esaminare: gestisci il caso dalla pagina Segnalazioni dell\'admin.');
+
+            return self::FAILURE;
+        }
+
+        $report->forceFill(['status' => AbuseReport::STATUS_RESOLVED, 'resolution' => 'closed', 'resolved_at' => now()])->save();
+        $this->info("Segnalazione {$id} chiusa.");
 
         return self::SUCCESS;
     }

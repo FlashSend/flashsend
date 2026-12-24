@@ -19,6 +19,8 @@ use App\Services\Totp;
 use App\Services\TrafficCap;
 use App\Support\EnvFile;
 use App\Support\Size;
+use Aws\Command;
+use Aws\Exception\AwsException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
@@ -28,6 +30,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use League\Flysystem\UnableToDeleteFile;
 use Tests\TestCase;
 
 require_once __DIR__.'/TransferFlowTest.php';
@@ -40,6 +43,8 @@ class RacingR2 extends FakeR2Multipart
     public ?\Closure $duringAbort = null;
 
     public bool $deleteFails = false;
+
+    public ?\Throwable $deleteError = null;
 
     public array $copies = [];
 
@@ -68,7 +73,7 @@ class RacingR2 extends FakeR2Multipart
     public function delete(string $key): void
     {
         if ($this->deleteFails) {
-            throw new \RuntimeException('R2 non risponde');
+            throw $this->deleteError ?? new \RuntimeException('R2 non risponde');
         }
         $this->deleted[] = $key;
         parent::delete($key);
@@ -709,5 +714,37 @@ class BackendFixesTest extends TestCase
         $this->assertSame(['1.5 GB', '1,5 GB'], [$t->humanSize(), SiteStats::bytes(1610612736)]);
         app()->setLocale('it');
         $this->assertSame(['1,5 GB', '0 B', '1.023 B', '2 GB', '2.048,0 TB'], [$t->humanSize(), Size::human(0), Size::human(1023), SiteStats::bytes(1610612736, 0), Size::human(2 * 1024 ** 5)]);
+    }
+
+    public function test_sender_deletion_is_retried_if_r2_fails(): void
+    {
+        $aws = new AwsException('giù', new Command('DeleteObject'), ['code' => 'InternalError']);
+
+        // Il disco vero non lancia AwsException: la avvolge.
+        foreach ([$aws, UnableToDeleteFile::atLocation('x', 'giù', $aws)] as $error) {
+            Queue::fake();
+            $i = $this->init();
+            $this->complete($i)->assertOk();
+            $key = Transfer::findOrFail($i['uuid'])->object_key;
+            [$this->r2->deleteFails, $this->r2->deleteError] = [true, $error];
+
+            $this->postJson("/api/transfers/{$i['uuid']}/delete", ['upload_token' => $i['upload_token']])->assertOk()->assertJson(['deleted' => true]);
+            $this->assertNull(Transfer::find($i['uuid']));
+            Queue::assertPushed(DeleteStoredObject::class, 1);
+            Queue::assertPushed(DeleteStoredObject::class, fn ($job) => $job->objectKey === $key);
+
+            // R2 torna: il job elimina davvero il file.
+            $this->r2->deleteFails = false;
+            $this->assertArrayHasKey($key, $this->r2->objects);
+            (new DeleteStoredObject($key))->handle($this->r2);
+            $this->assertArrayNotHasKey($key, $this->r2->objects);
+        }
+
+        // Senza errori nessun job.
+        Queue::fake();
+        $i = $this->init();
+        $this->complete($i)->assertOk();
+        $this->postJson("/api/transfers/{$i['uuid']}/delete", ['upload_token' => $i['upload_token']])->assertOk();
+        Queue::assertNotPushed(DeleteStoredObject::class);
     }
 }

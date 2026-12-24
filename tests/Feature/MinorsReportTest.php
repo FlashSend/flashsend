@@ -342,4 +342,34 @@ class MinorsReportTest extends TestCase
         $this->artisan('transfers:nuke', ['transfer' => $t->uuid])->assertSuccessful();
         $this->assertSame([], $this->r2->objects);
     }
+
+    public function test_resolve_command_leaves_minors_reports_to_the_admin(): void
+    {
+        $t = $this->reported();
+        $minors = AbuseReport::sole();
+        $resolve = fn (AbuseReport $r) => $this->artisan('app:reports', ['--resolve' => $r->id]);
+
+        $resolve($minors)->expectsOutputToContain('pagina Segnalazioni')->assertFailed();
+        $this->assertTrue($t->fresh()->hasOpenMinorsReport());
+        $this->assertNull($minors->fresh()->resolution);
+
+        // Gli altri motivi si chiudono, con l'esito.
+        $this->reported('copyright');
+        $other = AbuseReport::where('reason', 'copyright')->sole();
+        $resolve($other)->assertSuccessful();
+        $this->assertSame(['resolved', 'closed'], [$other->fresh()->status, $other->fresh()->resolution]);
+        $this->assertNotNull($other->fresh()->resolved_at);
+
+        // Un esito già deciso resta quello.
+        $other->forceFill(['resolution' => 'false_positive'])->save();
+        $resolve($other)->expectsOutputToContain('già chiusa')->assertSuccessful();
+        $this->assertSame('false_positive', $other->fresh()->resolution);
+
+        // In quarantena il file è conservato comunque: la segnalazione si può chiudere.
+        $t->forceFill(['held_at' => now(), 'disabled_at' => now()])->save();
+        $resolve($minors)->assertSuccessful();
+        $this->assertSame(['resolved', 'closed'], [$minors->fresh()->status, $minors->fresh()->resolution]);
+
+        $this->artisan('app:reports', ['--resolve' => 999])->expectsOutputToContain('non trovata')->assertFailed();
+    }
 }

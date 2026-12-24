@@ -30,8 +30,12 @@ class AdminUserController extends AdminController
 
     public function store(Request $request): RedirectResponse
     {
+        // Prima dei controlli: per SQLite "Collega" e "collega" sono nomi diversi.
+        $username = $request->input('username');
+        $request->merge(['username' => is_string($username) ? Str::lower(trim($username)) : null]);
+
         $data = $request->validate([
-            'username' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9._-]+$/i',
+            'username' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9._-]+$/D',
                 Rule::notIn([Str::lower((string) config('admin.username'))]),
                 Rule::unique('admin_users', 'username')],
             'role' => ['required', Rule::in(array_keys(config('admin.roles')))],
@@ -41,7 +45,7 @@ class AdminUserController extends AdminController
             'username.not_in' => 'Questo nome è quello del titolare.',
         ]);
 
-        $username = Str::lower($data['username']);
+        $username = $data['username'];
         $token = $this->accounts->invite($username, $data['role'], AdminAccounts::currentName());
         $this->audit->record('admin_invite', $username, ['permessi' => config('admin.roles')[$data['role']]]);
 

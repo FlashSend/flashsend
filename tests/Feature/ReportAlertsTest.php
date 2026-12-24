@@ -222,6 +222,20 @@ class ReportAlertsTest extends TestCase
         }
         $this->assertStringContainsString('non risponde', $alerts->status()['last_error']);
 
+        // Anche un errore imprevisto del client HTTP esce senza indirizzo né token.
+        foreach ([new \RuntimeException('bot'.self::TOKEN), new \TypeError('bot'.self::TOKEN)] as $error) {
+            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::fake(['*' => fn () => throw $error]);
+            try {
+                $alerts->send('ciao');
+                $this->fail('doveva fallire');
+            } catch (\App\Exceptions\TelegramException $e) {
+                $this->assertSame('Telegram non risponde: riprova tra poco.', $e->getMessage());
+                $this->assertStringNotContainsString(self::TOKEN, (string) $e);
+                $this->assertNull($e->getPrevious());
+            }
+        }
+
         // Bot bloccato: riprovare non serve, lo si dice nell'area admin.
         $this->swapTelegram(['ok' => false, 'error_code' => 403], 403);
         (new SendAdminAlert('ciao'))->handle($alerts);
