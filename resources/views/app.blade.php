@@ -329,11 +329,11 @@
                     </div>
                 </div>
 
-                <p data-whole-link class="mt-3 text-sm text-slate-200">{!! __('Manda il link intero, compresa la parte dopo :hash. Senza quella parte il file non si apre.', ['hash' => '<code class="text-cyan-300">#</code>']) !!}</p>
+                <p data-whole-link class="mt-3 text-sm text-slate-200">{!! __('Copia e manda il link intero, così com\'è. La parte dopo :hash è la chiave che apre il file: senza, non si apre.', ['hash' => '<code class="text-cyan-300">#</code>']) !!}</p>
 
                 <p class="mt-3 flex items-start gap-2 text-xs text-slate-400">
                     <svg class="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>
-                    <span>{!! __('Cifrato end-to-end: la chiave è nel link, dopo il :hash, e non arriva mai ai nostri server. Chi ha il link completo può aprire il file: condividilo solo con il destinatario.', ['hash' => '<code class="text-cyan-300">#</code>']) !!}</span>
+                    <span>{{ __('La chiave è nel link apposta: chi lo riceve apre il file senza account, e a noi la chiave non arriva mai, quindi il file non possiamo leggerlo. Chi ha il link intero può aprire il file: mandalo solo a chi deve riceverlo.') }}</span>
                 </p>
 
                 {{-- QR + dettagli --}}
@@ -368,6 +368,13 @@
                     </button>
                 </div>
 
+                {{-- Dove si ritrova l'invio, senza account. Se il browser non salva (dati del sito bloccati o pieni) lo dice. --}}
+                <div data-find-again class="mt-6 rounded-xl border border-white/5 bg-white/[0.02] p-4">
+                    <p class="text-sm font-semibold text-white">{{ __('Come ritrovare o eliminare questo file') }}</p>
+                    <p x-show="savedHere" class="mt-1 text-xs text-slate-400">{{ __('Lo trovi in “I tuoi invii recenti”, in fondo alla pagina iniziale: da lì copi di nuovo il link, vedi se è stato scaricato e puoi eliminarlo prima della scadenza. L\'elenco esiste solo in questo browser: se cancelli i dati del sito, o chiudi una finestra in incognito, si perde.') }}</p>
+                    <p x-show="!savedHere" x-cloak class="mt-1 text-xs text-amber-200">{{ __('Questo browser non ha salvato l\'invio nell\'elenco. Prima di chiudere la pagina copia il link di condivisione e il link privato della ricevuta, qui sotto: con quello vedi se il file è stato scaricato e puoi eliminarlo.') }}</p>
+                </div>
+
                 {{-- Ricevuta di download --}}
                 <div class="mt-6 rounded-xl border p-4" :class="downloaded() ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-white/5 bg-white/[0.02]'">
                     <div class="flex items-center gap-3">
@@ -381,9 +388,9 @@
                         </div>
                     </div>
                     <p class="mt-3 text-xs text-slate-500">
-                        {{ __('La trovi anche in “I tuoi invii recenti” in questo browser, oppure') }}
+                        {{ __('Per controllarla o eliminare il file da un altro dispositivo,') }}
                         <button type="button" @click="copyText(receiptUrl, 'receipt')" class="text-indigo-300 underline underline-offset-2 hover:text-white" x-text="copiedId === 'receipt' ? $t('link copiato!') : $t('copia il link privato della ricevuta')"></button>
-                        {{ __('per controllarla da un altro dispositivo (non mandarlo al destinatario).') }}
+                        {{ __('(non mandarlo al destinatario).') }}
                     </p>
                 </div>
 
@@ -486,6 +493,8 @@
                 receiptTimer: null,
                 copiedId: null,
                 feedback: { positive: null, comment: '', busy: false, sent: false, error: null },
+
+                savedHere: true,           // l'ultimo invio è davvero nell'elenco di questo browser
 
                 // I tuoi invii recenti (localStorage)
                 history: [],
@@ -666,6 +675,7 @@
                             uuid: result.uuid, name: this.result.name, size_human: result.size_human,
                             url: shareUrl, token: uploadToken, expires_at: result.expires_at, created_at: new Date().toISOString(),
                         });
+                        this.savedHere = window.FlashSendHistory.sent().some((h) => h.uuid === result.uuid);
                         this.receipt = { download_count: 0, state: 'active' };
                         this.screen = 'ready';
                         this.watchReceipt();

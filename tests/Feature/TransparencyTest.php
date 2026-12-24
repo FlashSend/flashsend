@@ -69,8 +69,14 @@ class TransparencyTest extends TestCase
 
     public function test_accanto_al_link_si_dice_di_mandarlo_intero(): void
     {
-        $this->get('/')->assertSee('Manda il link intero, compresa la parte dopo');
+        $this->get('/')->assertSee('Copia e manda il link intero, così com\'è', false)->assertSee('La chiave è nel link apposta');
         $this->get('/richiedi')->assertSee('Manda il link intero, compresa la parte dopo');
-        $this->get('/?lang=en')->assertSee('Send the whole link, including the part after');
+        $this->get('/?lang=en')->assertSee('Copy and send the whole link, just as it is')->assertSee('The key is in the link on purpose');
+    }
+
+    public function test_a_fine_invio_si_dice_dove_ritrovare_ed_eliminare_il_file(): void
+    {
+        $this->get('/')->assertSee('Come ritrovare o eliminare questo file')->assertSee('L\'elenco esiste solo in questo browser');
+        $this->get('/?lang=en')->assertSee('How to find or delete this file later')->assertSee('The list exists only in this browser');
     }
 }

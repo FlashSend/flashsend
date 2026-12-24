@@ -1,7 +1,7 @@
 /** "I tuoi invii recenti" nella home: stato, limite di richieste del server, altre schede, eliminazione. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browser, componente, giro } from './supporto/browser.mjs';
+import { browser, componente, file, giro } from './supporto/browser.mjs';
 
 const invio = (uuid) => ({ uuid, name: `${uuid}.pdf`, size_human: '1 MB', url: `https://x.test/t/${uuid}#key=k`, token: 't', expires_at: '2030-01-04T00:00:00Z' });
 const attivo = { state: 'active', download_count: 0 };
@@ -16,7 +16,7 @@ function home(uuids, stato) {
     b.window.confirm = () => true;
     const p = componente('app.blade.php', 'fileDrop', b, { endpoints: { transfer: '/api/transfers' }, expiryDays: [1], defaultExpiry: 1 });
     const fermo = async () => { do await giro(); while (p.historyBusy); };
-    return { p, H, chieste, fermo, orologio: b.orologio };
+    return { p, H, chieste, fermo, orologio: b.orologio, window: b.window };
 }
 
 test('finché lo stato non arriva lo dice, senza sembrare un errore', async () => {
@@ -81,4 +81,15 @@ test('un file disattivato si toglie dall\'elenco, anche se lo si scopre eliminan
     assert.deepEqual([p.historyError, p.history.length, p.onlyRemovable(p.history[0])], ['Questo file è stato disattivato', 1, true]);
     await p.deleteSent(p.history[0]);
     assert.deepEqual([p.historyError, p.history.length, H.sent().length, eliminazioni], [null, 0, 0, 1]);
+});
+
+test('a fine invio dice di averlo in elenco solo se il browser lo ha salvato davvero', async () => {
+    for (const salva of [true, false]) {
+        const { p, H, window } = home([], () => attivo);
+        window.FileDropUploader = class {};
+        if (!salva) H.addSent = () => {}; // dati del sito bloccati o pieni: history.js non dà errori
+        Object.assign(p, { items: [{ path: 'a.pdf', file: file('ciao', 'a.pdf') }], step() {}, makeQr() {}, watchReceipt() {}, loadPending() {} });
+        await p.send(async () => ({ result: { uuid: 'a', size_human: '1 MB', expires_at: '2030-01-04T00:00:00Z' }, shareUrl: 'https://x.test/t/a#key=k', uploadToken: 't' }));
+        assert.deepEqual([p.error, p.screen, p.savedHere, H.sent().length], [null, 'ready', salva, salva ? 1 : 0]);
+    }
 });
